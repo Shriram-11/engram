@@ -176,3 +176,17 @@ button {
     margin-left: auto;
   }
 }
+select {
+  border: 1px solid #cbd6cc;
+  border-radius: 8px;
+  padding: 11px;
+  font: inherit;
+  background: white;
+  min-width: 0;
+}
+#overall,
+#monthly {
+  white-space: pre-line;
+  line-height: 1.7;
+  margin: 16px 0 24px;
+}

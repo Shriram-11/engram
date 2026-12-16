@@ -12,31 +12,26 @@
       <div class="layout">
         <section class="card">
           <h2 id="form-title">Add an expense</h2>
-          <p>Amounts are recorded in Indian rupees.</p>
+          <p>
+            Dates are local to Asia/Kolkata. Amounts use the selected currency.
+          </p>
           <form id="expense-form">
-            <label
-              >Amount (₹)<input
+            <label>Name<input name="name" required maxlength="100" /></label
+            ><label
+              >Amount<input
                 name="amount"
                 inputmode="decimal"
-                placeholder="0.00"
-                required /></label
-            ><label
-              >Category<input
-                name="category"
-                placeholder="e.g. Groceries"
                 required
-                maxlength="100" /></label
+                placeholder="0.00" /></label
+            ><label>Currency<select name="currency" required></select></label
+            ><label>Category<select name="category" required></select></label
             ><label
               >Date<input name="expense_date" type="date" required /></label
             ><label
-              >Note <span>(optional)</span
-              ><input
-                name="description"
-                maxlength="500"
-                placeholder="What was this for?"
+              >Note (optional)<input name="description" maxlength="500"
             /></label>
             <div class="actions">
-              <button type="submit" id="save">Save expense</button
+              <button id="save">Save expense</button
               ><button type="button" class="secondary" id="cancel" hidden>
                 Cancel edit
               </button>
@@ -45,25 +40,35 @@
           </form>
         </section>
         <section class="history">
-          <div class="heading">
-            <div><h2>Expense history</h2></div>
-            <div class="total">
-              <span>Filtered total</span><strong id="total">₹0.00</strong>
-            </div>
-          </div>
+          <h2>Expense history</h2>
           <form id="filters" class="filters">
             <label>From<input name="start" type="date" /></label
             ><label>To<input name="end" type="date" /></label
+            ><label>Name contains<input name="name" /></label
+            ><label>Category<select name="category"></select></label
+            ><label>Currency<select name="currency"></select></label
             ><label
-              >Category<input
-                name="category"
-                placeholder="All categories" /></label
-            ><button type="submit">Apply filters</button
+              >Min amount<input name="min_amount" inputmode="decimal" /></label
+            ><label
+              >Max amount<input name="max_amount" inputmode="decimal" /></label
+            ><label
+              >Order<select name="order">
+                <option value="desc">Newest first</option>
+                <option value="asc">Oldest first</option>
+              </select></label
+            ><button>Apply filters</button
             ><button type="button" class="secondary" id="clear">Clear</button>
           </form>
           <p id="summary"></p>
           <p id="list-message" role="status"></p>
           <div id="list"></div>
+          <section>
+            <h2>Overall insights</h2>
+            <div id="overall"></div>
+            <h2>Monthly insights</h2>
+            <label>Month<input id="month" type="month" /></label>
+            <div id="monthly"></div>
+          </section>
         </section>
       </div>
     </main>

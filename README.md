@@ -21,4 +21,8 @@ uv run --project backend uvicorn engram.main:app --host 127.0.0.1 --port 8000
 uv run --project backend pytest backend/tests -q
 ```
 
-Open the [local Engram app](http://127.0.0.1:8000/) after starting the server. Data defaults to the ignored `data/engram.db`; set `ENGRAM_DB_PATH` to choose another SQLite file. Expenses use INR and integer paise.
+Open the [local Engram app](http://127.0.0.1:8000/) after starting the server. Data defaults to the ignored `data/engram.db`; set `ENGRAM_DB_PATH` to choose another SQLite file. Expenses use fixed categories and INR, USD, EUR or GBP (INR by default), stored as integer minor units. Currency totals are always separate; no conversion is performed.
+
+The API accepts an ISO date (midnight Asia/Kolkata) or a timezone-aware datetime and stores UTC. Date filters include the entire local day. The browser edits dates; changing other fields preserves an existing timestamp. History supports name substring, category, currency, inclusive amount and date ranges, and date order. Overall and selected-month statistics use Kolkata calendar months. Averages round half up to the nearest minor unit. Empty groups have no average or extrema; a missing previous month has no percentage change. Selected months with prior spending but no current spending report zero and a -100% change.
+
+On first startup after upgrading, schema version 1 is migrated atomically. IDs and descriptions survive; names use the description or original category. Known category aliases are mapped to fixed categories; other values become `other`, and every original category is retained in `legacy_category`. Back up the database before upgrading.

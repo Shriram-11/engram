@@ -1,103 +1,174 @@
 from fastapi.testclient import TestClient
-
 from engram.main import create_app
+import sqlite3
 
 
-def expense(amount="12.34", category="Food", date="2026-01-01"):
-
+def expense(
+    amount="12.34",
+    category="groceries",
+    date="2026-01-01",
+    currency="INR",
+    name="Lunch",
+):
     return {
+        "name": name,
         "amount": amount,
         "category": category,
-        "description": "Lunch",
+        "currency": currency,
+        "description": "note",
         "expense_date": date,
     }
 
 
-def test_persistence_and_failed_write(tmp_path):
-
-    path = tmp_path / "test.db"
-
+def test_persistence_validation_and_crud(tmp_path):
+    path = tmp_path / "db"
     with TestClient(create_app(path)) as client:
         saved = client.post("/api/expenses", json=expense()).json()
-
-        assert saved["amount_minor"] == 1234 and saved["currency"] == "INR"
-
+        assert saved["amount_minor"] == 1234
         assert client.post("/api/expenses", json=expense("1.234")).status_code == 422
-
+        assert (
+            client.post("/api/expenses", json=expense(category="invalid")).status_code
+            == 422
+        )
+        assert (
+            client.post("/api/expenses", json=expense(currency="XYZ")).status_code
+            == 422
+        )
+        assert (
+            client.post(
+                "/api/expenses", json=expense(date="2026-01-01T12:00:00")
+            ).status_code
+            == 422
+        )
+        assert client.post("/api/expenses", json=expense(date=0)).status_code == 422
+        assert (
+            client.post("/api/expenses", json=expense(date="0001-01-01")).status_code
+            == 422
+        )
+        assert (
+            client.get("/api/expenses", params={"start": "0001-01-01"}).status_code
+            == 422
+        )
     with TestClient(create_app(path)) as client:
         assert client.get(f"/api/expenses/{saved['id']}").json() == saved
-
-        assert len(client.get("/api/expenses").json()["expenses"]) == 1
-
-
-def test_update_delete_and_filters(tmp_path):
-
-    with TestClient(create_app(tmp_path / "test.db")) as client:
-        a = client.post(
-            "/api/expenses", json=expense("1.10", "Food", "2026-01-01")
-        ).json()
-
-        b = client.post(
-            "/api/expenses", json=expense("2.20", "Travel", "2026-01-31")
-        ).json()
-
-        client.post("/api/expenses", json=expense("3.30", "food", "2026-02-01"))
-
         assert (
-            client.put(f"/api/expenses/{a['id']}", json=expense("0")).status_code == 422
+            client.put(f"/api/expenses/{saved['id']}", json=expense("0")).status_code
+            == 422
         )
-
-        assert client.get(f"/api/expenses/{a['id']}").json() == a
-
-        assert client.put("/api/expenses/999", json=expense()).status_code == 404
-
+        assert client.get(f"/api/expenses/{saved['id']}").json() == saved
         assert (
-            client.put(f"/api/expenses/{a['id']}", json=expense("4.40")).json()[
+            client.put(f"/api/expenses/{saved['id']}", json=expense("2.00")).json()[
                 "amount_minor"
             ]
-            == 440
+            == 200
         )
+        assert client.put("/api/expenses/999", json=expense()).status_code == 404
+        assert client.delete(f"/api/expenses/{saved['id']}").status_code == 204
+        assert client.delete(f"/api/expenses/{saved['id']}").status_code == 404
 
-        result = client.get(
-            "/api/expenses", params={"start": "2026-01-01", "end": "2026-01-31"}
+
+def test_filters_and_local_dates(tmp_path):
+    with TestClient(create_app(tmp_path / "db")) as client:
+        a = client.post(
+            "/api/expenses",
+            json=expense("1.00", date="2025-12-31T18:30:00Z", name="Straße"),
         ).json()
-
-        assert [x["id"] for x in result["expenses"]] == [b["id"], a["id"]]
-
-        assert result["total_minor"] == 660 and result["by_month"] == {"2026-01": 660}
-
-        assert client.get("/api/expenses", params={"category": "FOOD"}).json()[
-            "by_category"
-        ] == {"food": 770}
-
-        assert (
-            client.get("/api/expenses", params={"start": "2027-01-01"}).json()[
-                "total_minor"
-            ]
-            == 0
+        b = client.post(
+            "/api/expenses",
+            json=expense("2.00", date="2026-01-01T18:29:59Z", name="STRASSE"),
+        ).json()
+        client.post(
+            "/api/expenses",
+            json=expense("3.00", date="2026-01-01T18:30:00Z", currency="USD"),
         )
-
+        result = client.get(
+            "/api/expenses",
+            params={
+                "start": "2026-01-01",
+                "end": "2026-01-01",
+                "name": "strasse",
+                "min_amount": "1.00",
+                "max_amount": "2.00",
+            },
+        ).json()
+        assert [x["id"] for x in result["expenses"]] == [b["id"], a["id"]]
+        assert result["by_currency"]["INR"]["total_minor"] == 300
+        assert [
+            x["id"]
+            for x in client.get(
+                "/api/expenses", params={"order": "asc", "currency": "INR"}
+            ).json()["expenses"]
+        ] == [a["id"], b["id"]]
         assert (
             client.get(
-                "/api/expenses", params={"start": "2027-01-01", "end": "2026-01-01"}
+                "/api/expenses", params={"min_amount": "3", "max_amount": "2"}
+            ).status_code
+            == 422
+        )
+        assert (
+            client.get(
+                "/api/expenses", params={"start": "2026-02-01", "end": "2026-01-01"}
             ).status_code
             == 422
         )
 
-        assert client.delete(f"/api/expenses/{b['id']}").status_code == 204
 
-        assert client.delete(f"/api/expenses/{b['id']}").status_code == 404
+def test_stats_currency_gap_and_empty(tmp_path):
+    with TestClient(create_app(tmp_path / "db")) as client:
+        assert client.get("/api/expenses/stats/overall").json() == {"by_currency": {}}
+        for value, month, currency in [
+            ("10", "2026-01-05", "INR"),
+            ("20", "2026-02-05", "INR"),
+            ("30", "2026-04-05", "INR"),
+            ("5", "2026-02-05", "USD"),
+        ]:
+            assert (
+                client.post(
+                    "/api/expenses", json=expense(value, date=month, currency=currency)
+                ).status_code
+                == 201
+            )
+        stats = client.get("/api/expenses/stats/overall").json()["by_currency"]
+        assert (
+            stats["INR"]["total_minor"] == 6000 and stats["USD"]["total_minor"] == 500
+        )
+        series = stats["INR"]["monthly"]
+        assert (
+            series[1]["delta_percent"] == 100
+            and series[2]["previous_total_minor"] == 0
+            and series[2]["delta_percent"] is None
+        )
+        feb = client.get("/api/expenses/stats/month/2026-02").json()["by_currency"]
+        assert feb["INR"]["delta_minor"] == 1000 and feb["INR"]["average_minor"] == 2000
+        march = client.get("/api/expenses/stats/month/2026-03").json()["by_currency"]
+        assert march["INR"]["delta_percent"] == -100
+        assert march["INR"]["average_minor"] is None
+        assert (
+            client.get("/api/expenses/stats/month/2026-06").json()["by_currency"] == {}
+        )
+        assert client.get("/api/expenses/stats/month/bad").status_code == 422
 
 
-def test_unicode_category_matching(tmp_path):
-
-    with TestClient(create_app(tmp_path / "unicode.db")) as client:
-        client.post("/api/expenses", json=expense("1.00", "Straße"))
-
-        client.post("/api/expenses", json=expense("2.00", "STRASSE"))
-
-        result = client.get("/api/expenses", params={"category": "strasse"}).json()
-
-        assert result["total_minor"] == 300
-
-        assert result["by_category"] == {"strasse": 300}
+def test_migrate_v1(tmp_path):
+    path = tmp_path / "old.db"
+    with sqlite3.connect(path) as db:
+        db.execute(
+            "CREATE TABLE expenses (id INTEGER PRIMARY KEY, amount_minor INTEGER NOT NULL, currency TEXT NOT NULL, category TEXT NOT NULL, description TEXT NOT NULL, expense_date TEXT NOT NULL)"
+        )
+        db.execute(
+            'INSERT INTO expenses VALUES (7,100,"INR","Mystery","old note","2026-01-01")'
+        )
+        db.execute('INSERT INTO expenses VALUES (8,200,"INR","FOOD","","2026-01-02")')
+        db.execute("PRAGMA user_version=1")
+    with TestClient(create_app(path)) as client:
+        row = client.get("/api/expenses/7").json()
+        assert (
+            row["name"] == "old note"
+            and row["description"] == "old note"
+            and row["category"] == "other"
+            and row["legacy_category"] == "Mystery"
+        )
+        assert row["expense_date"] == "2025-12-31T18:30:00.000000Z"
+        assert client.get("/api/expenses/8").json()["category"] == "dining"
+    with sqlite3.connect(path) as db:
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 2

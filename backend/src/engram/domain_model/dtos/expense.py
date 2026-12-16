@@ -1,44 +1,98 @@
-from datetime import date
+from datetime import date, datetime, time, timezone
 from decimal import Decimal, InvalidOperation
+from enum import StrEnum
+from zoneinfo import ZoneInfo
 from pydantic import BaseModel, field_validator
+
+LOCAL = ZoneInfo("Asia/Kolkata")
+
+
+class Category(StrEnum):
+    groceries = "groceries"
+    dining = "dining"
+    transport = "transport"
+    housing = "housing"
+    utilities = "utilities"
+    health = "health"
+    shopping = "shopping"
+    entertainment = "entertainment"
+    travel = "travel"
+    education = "education"
+    other = "other"
+
+
+class Currency(StrEnum):
+    INR = "INR"
+    USD = "USD"
+    EUR = "EUR"
+    GBP = "GBP"
+
+
+def minor_units(value: str, allow_zero: bool = False) -> int:
+    try:
+        amount = Decimal(value)
+        if (
+            not amount.is_finite()
+            or amount < 0
+            or (not allow_zero and amount == 0)
+            or amount.as_tuple().exponent < -2
+            or amount > Decimal("1000000000")
+        ):
+            raise ValueError()
+        return int(amount * 100)
+    except (InvalidOperation, ValueError):
+        raise ValueError(
+            "Amount must be positive, at most 1000000000, and have at most two decimal places"
+        )
+
+
+def utc_text(value: date | datetime) -> str:
+    if not isinstance(value, datetime):
+        value = datetime.combine(value, time.min, LOCAL)
+    if value.tzinfo is None or value.utcoffset() is None:
+        raise ValueError("Datetime must include a timezone")
+    try:
+        converted = value.astimezone(timezone.utc)
+        converted.astimezone(LOCAL)
+        return converted.isoformat(timespec="microseconds").replace("+00:00", "Z")
+    except (OverflowError, ValueError) as error:
+        raise ValueError("Date is outside the supported range") from error
 
 
 class ExpenseInput(BaseModel):
+    name: str
     amount: str
-    category: str
+    category: Category
+    currency: Currency = Currency.INR
     description: str = ""
-    expense_date: date
+    expense_date: date | datetime
+
+    @field_validator("expense_date", mode="before")
+    @classmethod
+    def reject_numeric_date(cls, value):
+        if not isinstance(value, (str, date)):
+            raise ValueError("Date must be an ISO date or timezone-aware datetime")
+        return value
 
     @field_validator("amount")
     @classmethod
     def valid_amount(cls, value):
-        try:
-            d = Decimal(value)
-            if (
-                not d.is_finite()
-                or d <= 0
-                or d.as_tuple().exponent < -2
-                or d > Decimal("1000000000")
-            ):
-                raise ValueError()
-        except (InvalidOperation, ValueError):
+        minor_units(value)
+        return value
+
+    @field_validator("expense_date")
+    @classmethod
+    def valid_date(cls, value):
+        utc_text(value)
+        return value
+
+    @field_validator("name", "description")
+    @classmethod
+    def valid_text(cls, value, info):
+        value = value.strip()
+        limit = 100 if info.field_name == "name" else 500
+        if (info.field_name == "name" and not value) or len(value) > limit:
             raise ValueError(
-                "Amount must be positive, at most 1000000000, and have at most two decimal places"
+                f"{info.field_name} must be at most {limit} characters and name must not be blank"
             )
-        return value
-
-    @field_validator("category")
-    @classmethod
-    def valid_category(cls, value):
-        value = value.strip()
-        if not value or len(value) > 100:
-            raise ValueError("Category is required and must be at most 100 characters")
-        return value
-
-    @field_validator("description")
-    @classmethod
-    def valid_description(cls, value):
-        value = value.strip()
-        if len(value) > 500:
-            raise ValueError("Description must be at most 500 characters")
         return value

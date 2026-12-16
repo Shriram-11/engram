@@ -1,5 +1,9 @@
 # Changelog
 
+## Phase 1 · expense refinement
+
+- Added fixed categories and currencies, names, UTC timestamps, inclusive filters and currency-separated monthly insights. Version 1 data migrates with original categories retained. Locked tests, independent synthetic migration and boundary checks, and Chrome CRUD, filters and insights verification passed.
+
 ## Phase 0 baseline
 
 Established repository guidance, the layer-first architecture, and the milestone roadmap.
