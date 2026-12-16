@@ -4,14 +4,17 @@
 
 - Read the README, the active milestone in `docs/roadmap.md`, and the dependency rules in `docs/phase-0.md` before changing code.
 - Keep changes within the milestone being worked on. If a new dependency or shared abstraction is needed, describe the concrete use case and how to verify it.
-- By default, support the maintainer by explaining tradeoffs, reviewing designs and code, suggesting test cases, and debugging. Let the maintainer lead the first implementation of business rules, validation, and unfamiliar AI mechanisms unless they ask you to implement them.
+- A separate GPT Terra session makes code edits; the primary chat orchestrates plans and reviews. Preserve the learning intent by explaining decisions and verification.
 - When finishing a milestone, report the observed verification results and any open items.
 
 ## Architecture
 
-- Keep feature-specific schemas, business rules, storage queries, and tool handlers with their owning feature. The application entry point wires together HTTP routes, storage, and tool registration.
-- Share infrastructure and contracts only where their consumers need the same behavior. Keep service APIs independent of HTTP and model providers.
-- Run model-supplied suggestions through named, validated application operations. Tool handlers call feature services. Services enforce invariants, control writes, and compute financial results deterministically.
+- Keep the browser application in `frontend/` and Python code and tests in `backend/`. The frontend uses the HTTP API through its own client.
+- Organize the backend by layer: `domain_model/models/` for database models, `domain_model/dtos/` for typed service inputs and outputs, and `domain_model/repositories/` for queries and mapping. Do not use a generic `models.py` or `domain_model.py`.
+- Services enforce business rules and own transaction boundaries; controllers handle HTTP. The singular `module/` assembles and registers features, while `main.py` starts the application.
+- Put SQLite connections, sessions, and migrations in `storage/`, and outbound integrations such as Ollama in `clients/`. Keep all records in one local SQLite database.
+- AI tools call the same application services through an in-process registry. MCP is an optional adapter for exposing selected tools to an external host; Engram itself does not require it.
+- Use SQLite FTS5 for keyword search in phase 5. Add semantic search only when needed through a SQLite vector extension; evaluate Vec1 then. Keep embeddings and indexes in the same database.
 - Keep the default runtime local. Use synthetic fixtures for tests and evaluation, and keep personal records and generated data out of version control.
 
 ## Verification

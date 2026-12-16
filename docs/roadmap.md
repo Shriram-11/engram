@@ -16,17 +16,17 @@ See [Phase 0](phase-0.md) for the directory tree and setup details.
 
 | Milestone | Outcome | Completion check |
 |---|---|---|
-| 1.1 | Python package, FastAPI entry point, and Pytest | Start the local server and pass a test against the health endpoint. Document both commands. |
-| 1.2 | First expense write and read | Apply the SQLite migration to a temporary database. Create and read an expense after reopening it, and verify invalid input leaves it untouched. |
+| 1.1 | `backend/` package, FastAPI startup, and Pytest | Start the local API, load settings at startup, and pass a health endpoint test. Document both commands. |
+| 1.2 | First expense write and read | Exercise the expense controller, service, domain model, and repository against a migrated temporary SQLite database. Verify data survives reopening and invalid input leaves it untouched. |
 | 1.3 | Correction and deletion | Update and delete by record ID, with tests for invalid changes and missing records. |
 | 1.4 | History, date filters, and totals | A fixed dataset produces the expected list and monthly or category totals, including empty results and date boundaries. |
-| 1.5 | Manual web interface | Complete a create, browse, filter, edit, and delete flow from the browser, and see a readable validation error. |
+| 1.5 | Manual web interface in `frontend/` | Use its HTTP client to complete a create, browse, filter, edit, and delete flow from the browser, and see a readable validation error. |
 
 ## Phase 2 · Natural-language expense capture
 
 | Milestone | Outcome | Completion check |
 |---|---|---|
-| 2.1 | Local inference adapter and evaluation baseline | Run a local inference with Ollama and one candidate model. Record the model, quantization, latency, memory, and storage. Commit a small input-and-expected-output dataset with synthetic examples. |
+| 2.1 | Ollama client and evaluation baseline | Run a local inference with Ollama and one candidate model. Record the model, quantization, latency, memory, and storage. Commit a small input-and-expected-output dataset with synthetic examples. |
 | 2.2 | Extract one expense as structured data | Score expected fields on the evaluation cases and reject malformed outputs. Resolve relative dates with a fixed clock and configured timezone. |
 | 2.3 | Preview and save one expense | Show the validated fields, ask for missing or ambiguous details, and save through the expense service. Verify persisted values and failed-write cases. |
 | 2.4 | Support multiple expenses in one message | Extract and display both records in the groceries-and-transport example. Verify that clarification and a failed batch leave the database unchanged. |
@@ -35,7 +35,7 @@ See [Phase 0](phase-0.md) for the directory tree and setup details.
 
 | Milestone | Outcome | Completion check |
 |---|---|---|
-| 3.1 | Explicit tool registry and validated dispatcher | Dispatch a known tool through its handler and reject unknown tools or invalid arguments before execution. |
+| 3.1 | In-process tool registry and validated dispatcher | Dispatch a known tool through its handler and reject unknown tools or invalid arguments before execution. |
 | 3.2 | Read intents and expense queries | Route list, total, and comparison requests. Check selected tools, arguments, and answers against seeded totals. |
 | 3.3 | Route create requests through the same dispatcher | Existing capture examples reach the validated write operation and return the persisted records. |
 | 3.4 | Conversational correction and deletion | Resolve a unique record, clarify ambiguous matches, and verify confirmation applies to the intended destructive operation. Cover unsupported requests in the evaluation suite. |
@@ -52,8 +52,8 @@ See [Phase 0](phase-0.md) for the directory tree and setup details.
 
 | Milestone | Outcome | Completion check |
 |---|---|---|
-| 5.1 | Keyword and metadata search | Retrieve notes and ideas by text and filters such as topic, date, and module. Build a labeled relevance dataset. |
-| 5.2 | Local embeddings and similarity search | An evaluation query retrieves relevant records that use different wording. Record latency and storage against the keyword baseline. |
+| 5.1 | Keyword and metadata search | Use SQLite FTS5 to retrieve notes and ideas by text and filters such as topic, date, and module. Build a labeled relevance dataset. |
+| 5.2 | Local embeddings and similarity search | When needed, evaluate a SQLite vector extension (Vec1 is a candidate) and store embeddings and indexes in the same database. An evaluation query retrieves relevant records that use different wording; record latency and storage against the keyword baseline. |
 | 5.3 | Index lifecycle | Create, update, and delete source records and verify index behavior. Rebuild the derived index from primary records. |
 | 5.4 | Hybrid search | Combine keyword and vector results and measure retrieval relevance against both baselines using the same cases. |
 

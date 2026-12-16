@@ -20,39 +20,44 @@ engram/
 
 ## 0.2 · Define the module layout
 
-Use a single Python application with feature packages. Add the directories and files as their milestones call for them.
+Use one repository with a standalone web frontend and a modular Python backend. The frontend talks to the backend through the HTTP API. Introduce files as the milestones require them.
 
 ```text
-src/local_intelligence/
-├── main.py                    # 1.1 · FastAPI entry point and dependency wiring
-├── storage/                   # 1.2 · SQLite connections and migration runner
-├── modules/
-│   ├── expenses/              # 1.2 onward · First feature
-│   │   ├── schemas.py         # Inputs and outputs
-│   │   ├── service.py         # Business rules and operation boundaries
-│   │   ├── repository.py      # Expense SQL and mapping
-│   │   ├── migrations/        # Expense schema changes
-│   │   ├── routes.py          # HTTP adapter
-│   │   └── tools.py           # 3.1 · Natural-language tool adapters
-│   ├── ideas/                 # 4.1
-│   ├── notes/                 # 4.2
-│   └── memory/                # 7.1
-├── web/                       # 1.5 · Thin manual interface
-├── intelligence/              # 2.1 onward · Model adapter and interpretation
-└── retrieval/                 # 5.1 onward · Cross-module search
-tests/                         # 1.1 onward · Automated tests by feature
-evals/                         # 2.1 onward · Synthetic, versioned AI cases
-data/                          # 1.2 onward · Ignored runtime data
+engram/
+|-- frontend/                       # Browser application and HTTP API client
+|-- backend/
+|   |-- pyproject.toml
+|   |-- src/engram/
+|   |   |-- domain_model/
+|   |   |   |-- models/             # Database models
+|   |   |   |-- dtos/               # Typed service inputs and outputs
+|   |   |   `-- repositories/       # Queries and mapping
+|   |   |-- services/               # Business rules and transactions
+|   |   |-- clients/                # Outbound integrations, such as Ollama
+|   |   |-- module/                 # Feature assembly and registration
+|   |   |-- controllers/            # HTTP endpoints
+|   |   |-- storage/                # SQLite connections, sessions, migrations
+|   |   |-- config.py
+|   |   `-- main.py                 # Application startup
+|   `-- tests/
+|-- docs/
+|-- evals/                          # Later: synthetic evaluation cases
+`-- data/                           # Ignored local runtime data
 ```
 
-`pyproject.toml` arrives in 1.1 alongside the first installable package. The future layout is a guide for ownership. Each feature can add or omit files according to its actual operations.
+### Dependency rules
 
-- **One feature owns each rule.** Expense services own amount, date, and category validation, alongside filters and totals. A feature's repository owns its SQL. Shared storage manages SQLite connections and migration execution.
-- **HTTP and AI share the same operations.** A manual expense request flows from the HTTP adapter to the expense service. In Phase 3, a model-selected expense tool enters that same service through a tool handler.
-- **The app wires the dependencies.** The entry point assembles routes, storage, and later the tool registry. The interpreter receives tool definitions and calls a dispatcher. It has no direct database path. Feature services stay independent of HTTP and model providers.
-- **Keep records authoritative.** Store primary records locally and treat search indexes as rebuildable. Store money in integer minor units with an explicit currency, and keep date and amount parsing at the appropriate input boundary. Define the first supported currency and timezone behavior in the expense milestone.
+- Controllers handle HTTP and call services. Services enforce business rules and own transaction boundaries. DTOs define typed service inputs and outputs; repositories own queries and mapping, and models hold database models. Avoid generic `models.py` and `domain_model.py` files.
+- The singular `module/` assembles and registers features. `main.py` starts the application; `storage/` manages SQLite connections, sessions, and migrations. Configure the database path so tests can use a temporary database.
+- `clients/` handles outbound integrations such as Ollama. The standalone browser frontend calls the backend through its HTTP client.
+- AI tools later invoke the same services through an in-process registry. MCP is an optional adapter for serving selected tools to an external host; Engram itself does not require MCP.
+- All records use one local SQLite database. Phase 5 uses FTS5 for keyword search. Add semantic search only when needed through a SQLite vector extension, evaluating Vec1 at that time; embeddings and indexes remain in the same database, without a separate vector service.
 
-**Done when** you can trace manual expense creation through HTTP, service validation, and SQLite, and describe how an ideas feature and its tools would be registered without a change to the interpreter.
+For example, a browser expense submission enters the expense controller, which calls the service. The service applies the rules and coordinates the repository write. AI-assisted expense capture enters that same use case through a tool handler. Test the domain rules directly and verify HTTP and persistence behavior with a temporary database.
+
+Keep primary records local and treat search indexes as rebuildable. Define the first supported currency and timezone behavior in the expense milestone.
+
+**Done when** you can trace a web expense submission through the controller, service, domain validation, and SQLite, and show where the same operation will be called by an AI tool.
 
 ## 0.3 · Agree on the development workflow
 
