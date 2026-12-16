@@ -4,7 +4,7 @@ from contextlib import contextmanager
 from datetime import date
 from pathlib import Path
 
-from engram.domain_model.dtos.expense import Category, Currency, utc_text
+from engram.domain_model.expense_values import Category, Currency, utc_text
 
 
 @contextmanager

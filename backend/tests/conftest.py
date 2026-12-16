@@ -6,7 +6,6 @@ from tempfile import TemporaryDirectory
 
 import pytest
 
-
 # main.app is created during test collection, before fixtures are active.
 _original_path = os.environ.get("ENGRAM_DB_PATH")
 _collection_directory = TemporaryDirectory(prefix="engram-pytest-")

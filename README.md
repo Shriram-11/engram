@@ -19,6 +19,8 @@ The backend uses async FastAPI controller methods, Pydantic DTOs, service classe
 uv sync --project backend
 uv run --project backend uvicorn engram.main:app --host 127.0.0.1 --port 8000
 uv run --project backend pytest backend/tests -q
+uv run --project backend ruff check backend
+uv run --project backend ruff format --check backend
 ```
 
 Open the [local Engram app](http://127.0.0.1:8000/) after starting the server. Data defaults to the ignored `data/engram.db`; set `ENGRAM_DB_PATH` to choose another SQLite file. Expenses use fixed categories and INR, USD, EUR or GBP (INR by default), stored as integer minor units. Currency totals are always separate; no conversion is performed.

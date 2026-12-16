@@ -1,12 +1,17 @@
 from datetime import date
 from typing import Literal
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter
 
 from engram.domain_model.dtos.expense import (
-    Category, Currency, ExpenseHistory, ExpenseInput, ExpenseOutput, ExpenseStats,
+    ExpenseHistory,
+    ExpenseInput,
+    ExpenseOutput,
+    ExpenseStats,
     MonthlyExpenseStats,
 )
+from engram.domain_model.errors import ExpenseNotFoundError
+from engram.domain_model.expense_values import Category, Currency
 from engram.services.expenses import ExpenseService
 
 
@@ -14,47 +19,80 @@ class ExpenseController:
     def __init__(self, service: ExpenseService):
         self.service = service
         self.router = APIRouter(prefix="/api/expenses")
-        self.router.add_api_route("", self.create, methods=["POST"], status_code=201, response_model=ExpenseOutput)
-        self.router.add_api_route("", self.history, methods=["GET"], response_model=ExpenseHistory, response_model_exclude_unset=True)
-        self.router.add_api_route("/stats/overall", self.overall, methods=["GET"], response_model=ExpenseStats, response_model_exclude_unset=True)
-        self.router.add_api_route("/stats/month/{month}", self.monthly, methods=["GET"], response_model=MonthlyExpenseStats, response_model_exclude_unset=True)
-        self.router.add_api_route("/{identifier}", self.get, methods=["GET"], response_model=ExpenseOutput)
-        self.router.add_api_route("/{identifier}", self.update, methods=["PUT"], response_model=ExpenseOutput)
-        self.router.add_api_route("/{identifier}", self.delete, methods=["DELETE"], status_code=204)
+        self.router.add_api_route(
+            "",
+            self.create,
+            methods=["POST"],
+            status_code=201,
+            response_model=ExpenseOutput,
+        )
+        self.router.add_api_route(
+            "",
+            self.history,
+            methods=["GET"],
+            response_model=ExpenseHistory,
+            response_model_exclude_unset=True,
+        )
+        self.router.add_api_route(
+            "/stats/overall",
+            self.overall,
+            methods=["GET"],
+            response_model=ExpenseStats,
+            response_model_exclude_unset=True,
+        )
+        self.router.add_api_route(
+            "/stats/month/{month}",
+            self.monthly,
+            methods=["GET"],
+            response_model=MonthlyExpenseStats,
+            response_model_exclude_unset=True,
+        )
+        self.router.add_api_route(
+            "/{identifier}", self.get, methods=["GET"], response_model=ExpenseOutput
+        )
+        self.router.add_api_route(
+            "/{identifier}", self.update, methods=["PUT"], response_model=ExpenseOutput
+        )
+        self.router.add_api_route(
+            "/{identifier}", self.delete, methods=["DELETE"], status_code=204
+        )
 
     async def create(self, data: ExpenseInput):
         return await self.service.create(data)
 
-    async def history(self, start: date | None = None, end: date | None = None,
-                      category: Category | None = None, currency: Currency | None = None,
-                      name: str | None = None, min_amount: str | None = None,
-                      max_amount: str | None = None, order: Literal["asc", "desc"] = "desc"):
-        try:
-            return await self.service.history(start, end, category, currency, name, min_amount, max_amount, order)
-        except ValueError as error:
-            raise HTTPException(422, str(error)) from error
+    async def history(
+        self,
+        start: date | None = None,
+        end: date | None = None,
+        category: Category | None = None,
+        currency: Currency | None = None,
+        name: str | None = None,
+        min_amount: str | None = None,
+        max_amount: str | None = None,
+        order: Literal["asc", "desc"] = "desc",
+    ):
+        return await self.service.history(
+            start, end, category, currency, name, min_amount, max_amount, order
+        )
 
     async def overall(self):
         return await self.service.stats()
 
     async def monthly(self, month: str):
-        try:
-            return await self.service.stats(month)
-        except ValueError as error:
-            raise HTTPException(422, str(error)) from error
+        return await self.service.stats(month)
 
     async def get(self, identifier: int):
         item = await self.service.get(identifier)
         if item is None:
-            raise HTTPException(404, "Expense not found")
+            raise ExpenseNotFoundError("Expense not found")
         return item
 
     async def update(self, identifier: int, data: ExpenseInput):
         item = await self.service.update(identifier, data)
         if item is None:
-            raise HTTPException(404, "Expense not found")
+            raise ExpenseNotFoundError("Expense not found")
         return item
 
     async def delete(self, identifier: int):
         if not await self.service.delete(identifier):
-            raise HTTPException(404, "Expense not found")
+            raise ExpenseNotFoundError("Expense not found")

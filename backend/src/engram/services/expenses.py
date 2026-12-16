@@ -1,9 +1,11 @@
+from collections.abc import Callable
 from datetime import date, datetime, timedelta
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import ROUND_HALF_UP, Decimal
+from typing import Literal
+
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from engram.domain_model.dtos.expense import (
-    LOCAL,
-    Currency,
     CurrencyStats,
     ExpenseHistory,
     ExpenseInput,
@@ -11,6 +13,13 @@ from engram.domain_model.dtos.expense import (
     ExpenseStats,
     MonthlyExpenseStats,
     MonthlyTotal,
+)
+from engram.domain_model.dtos.expense_query import ExpenseQuery, ExpenseValues
+from engram.domain_model.errors import ExpenseValidationError
+from engram.domain_model.expense_values import (
+    LOCAL,
+    Category,
+    Currency,
     minor_units,
     utc_text,
 )
@@ -18,10 +27,16 @@ from engram.domain_model.repositories.expense import ExpenseRepository
 from engram.storage.database import Database
 
 
-
 class ExpenseService:
-    def __init__(self, database: Database) -> None:
+    def __init__(
+        self,
+        database: Database,
+        repository_factory: Callable[
+            [AsyncSession], ExpenseRepository
+        ] = ExpenseRepository,
+    ) -> None:
         self.database = database
+        self._repository_factory = repository_factory
 
     @staticmethod
     def _local_month(expense: ExpenseOutput) -> str:
@@ -40,7 +55,8 @@ class ExpenseService:
     def _average(total: int, count: int) -> int | None:
         return (
             int((Decimal(total) / count).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
-            if count else None
+            if count
+            else None
         )
 
     @staticmethod
@@ -56,11 +72,20 @@ class ExpenseService:
     @staticmethod
     def _empty_stats() -> CurrencyStats:
         return CurrencyStats(
-            total_minor=0, count=0, by_category={}, by_month={}, min=None,
-            max=None, average_minor=None, top_category=None, monthly=[],
+            total_minor=0,
+            count=0,
+            by_category={},
+            by_month={},
+            min=None,
+            max=None,
+            average_minor=None,
+            top_category=None,
+            monthly=[],
         )
 
-    def _aggregate(self, expenses: list[ExpenseOutput]) -> dict[Currency, CurrencyStats]:
+    def _aggregate(
+        self, expenses: list[ExpenseOutput]
+    ) -> dict[Currency, CurrencyStats]:
         result: dict[Currency, CurrencyStats] = {}
         for expense in expenses:
             if expense.currency not in result:
@@ -83,78 +108,96 @@ class ExpenseService:
             group.top_category = max(group.by_category, key=group.by_category.get)
             for month, total in sorted(group.by_month.items()):
                 previous = group.by_month.get(self._previous_month(month), 0)
-                group.monthly.append(MonthlyTotal(
-                    month=month, total_minor=total, previous_total_minor=previous,
-                    delta_minor=total - previous,
-                    delta_percent=self._delta_percent(total, previous),
-                ))
+                group.monthly.append(
+                    MonthlyTotal(
+                        month=month,
+                        total_minor=total,
+                        previous_total_minor=previous,
+                        delta_minor=total - previous,
+                        delta_percent=self._delta_percent(total, previous),
+                    )
+                )
         return result
 
-    def _values(self, data: ExpenseInput) -> dict:
-        return {
-            "name": data.name,
-            "amount_minor": minor_units(data.amount),
-            "currency": data.currency.value,
-            "category": data.category.value,
-            "description": data.description,
-            "expense_date": utc_text(data.expense_date),
-        }
+    def _values(self, data: ExpenseInput) -> ExpenseValues:
+        return ExpenseValues(
+            name=data.name,
+            amount_minor=minor_units(data.amount),
+            currency=data.currency.value,
+            category=data.category.value,
+            description=data.description,
+            expense_date=utc_text(data.expense_date),
+        )
 
     async def create(self, data: ExpenseInput) -> ExpenseOutput:
         async with self.database.sessions() as session, session.begin():
-            item = await ExpenseRepository(session).create(self._values(data))
+            item = await self._repository_factory(session).create(self._values(data))
             return ExpenseOutput.model_validate(item)
 
     async def get(self, identifier: int) -> ExpenseOutput | None:
         async with self.database.sessions() as session:
-            item = await ExpenseRepository(session).get(identifier)
+            item = await self._repository_factory(session).get(identifier)
             return ExpenseOutput.model_validate(item) if item is not None else None
 
     async def update(self, identifier: int, data: ExpenseInput) -> ExpenseOutput | None:
         async with self.database.sessions() as session, session.begin():
-            item = await ExpenseRepository(session).update(identifier, self._values(data))
+            item = await self._repository_factory(session).update(
+                identifier, self._values(data)
+            )
             return ExpenseOutput.model_validate(item) if item is not None else None
 
     async def delete(self, identifier: int) -> bool:
         async with self.database.sessions() as session, session.begin():
-            return await ExpenseRepository(session).delete(identifier)
+            return await self._repository_factory(session).delete(identifier)
 
     async def history(
         self,
-        start=None,
-        end=None,
-        category=None,
-        currency=None,
-        name=None,
-        min_amount=None,
-        max_amount=None,
-        order="desc",
+        start: date | None = None,
+        end: date | None = None,
+        category: Category | None = None,
+        currency: Currency | None = None,
+        name: str | None = None,
+        min_amount: str | None = None,
+        max_amount: str | None = None,
+        order: Literal["asc", "desc"] = "desc",
     ) -> ExpenseHistory:
         if start and end and start > end:
-            raise ValueError("Start date must precede end date")
-        low = minor_units(min_amount, True) if min_amount is not None else None
-        high = minor_units(max_amount, True) if max_amount is not None else None
+            raise ExpenseValidationError("Start date must precede end date")
+        try:
+            low = minor_units(min_amount, True) if min_amount is not None else None
+            high = minor_units(max_amount, True) if max_amount is not None else None
+        except ValueError as error:
+            raise ExpenseValidationError(str(error)) from error
         if low is not None and high is not None and low > high:
-            raise ValueError("Minimum amount must not exceed maximum")
+            raise ExpenseValidationError("Minimum amount must not exceed maximum")
         if end == date.max:
-            raise ValueError("End date is too large")
+            raise ExpenseValidationError("End date is too large")
+        try:
+            start_utc = utc_text(start) if start else None
+            end_utc = utc_text(end + timedelta(days=1)) if end else None
+        except ValueError as error:
+            raise ExpenseValidationError(str(error)) from error
         async with self.database.sessions() as session:
-            records = await ExpenseRepository(session).history(
-                utc_text(start) if start else None,
-                utc_text(end + timedelta(days=1)) if end else None,
-                category,
-                currency,
-                name.strip() if name else None,
-                low,
-                high,
-                order,
+            records = await self._repository_factory(session).history(
+                ExpenseQuery(
+                    start=start_utc,
+                    end=end_utc,
+                    category=category,
+                    currency=currency,
+                    name=name.strip() if name else None,
+                    minimum=low,
+                    maximum=high,
+                    order=order,
+                )
             )
             expenses = [ExpenseOutput.model_validate(record) for record in records]
         return ExpenseHistory(expenses=expenses, by_currency=self._aggregate(expenses))
 
-    async def stats(self, month: str | None = None) -> ExpenseStats | MonthlyExpenseStats:
+    async def stats(
+        self, month: str | None = None
+    ) -> ExpenseStats | MonthlyExpenseStats:
         async with self.database.sessions() as session:
-            records = await ExpenseRepository(session).history()
+            records = await self._repository_factory(session).history()
             expenses = [ExpenseOutput.model_validate(record) for record in records]
         all_stats = self._aggregate(expenses)
         if month is None:
@@ -164,7 +207,7 @@ class ExpenseService:
             if parsed.strftime("%Y-%m") != month:
                 raise ValueError()
         except ValueError:
-            raise ValueError("Month must be YYYY-MM")
+            raise ExpenseValidationError("Month must be YYYY-MM")
         selected = self._aggregate(
             [expense for expense in expenses if self._local_month(expense) == month]
         )

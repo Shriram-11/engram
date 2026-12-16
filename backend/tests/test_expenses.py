@@ -5,7 +5,11 @@ import pytest
 from fastapi.testclient import TestClient
 
 from engram.domain_model.dtos.expense import (
-    ExpenseHistory, ExpenseInput, ExpenseOutput, ExpenseStats, MonthlyExpenseStats,
+    ExpenseHistory,
+    ExpenseInput,
+    ExpenseOutput,
+    ExpenseStats,
+    MonthlyExpenseStats,
 )
 from engram.domain_model.models.expense import Expense
 from engram.domain_model.repositories.expense import ExpenseRepository
@@ -145,8 +149,15 @@ def test_stats_currency_gap_and_empty(tmp_path):
             stats["INR"]["total_minor"] == 6000 and stats["USD"]["total_minor"] == 500
         )
         assert set(stats["INR"]) == {
-            "total_minor", "count", "by_category", "by_month", "min", "max",
-            "average_minor", "top_category", "monthly",
+            "total_minor",
+            "count",
+            "by_category",
+            "by_month",
+            "min",
+            "max",
+            "average_minor",
+            "top_category",
+            "monthly",
         }
         assert stats["INR"]["min"]["amount_minor"] == 1000
         assert stats["INR"]["max"]["amount_minor"] == 3000
@@ -230,10 +241,50 @@ def test_repository_models_and_service_dtos(tmp_path):
             assert isinstance(await repository.get(created.id), Expense)
             assert all(isinstance(item, Expense) for item in await repository.history())
         assert isinstance(await service.get(created.id), ExpenseOutput)
-        assert isinstance(await service.update(created.id, ExpenseInput(**expense("2"))), ExpenseOutput)
+        assert isinstance(
+            await service.update(created.id, ExpenseInput(**expense("2"))),
+            ExpenseOutput,
+        )
         assert isinstance(await service.history(), ExpenseHistory)
         assert isinstance(await service.stats(), ExpenseStats)
         assert isinstance(await service.stats("2026-01"), MonthlyExpenseStats)
         await database.close()
 
     asyncio.run(exercise())
+
+
+def test_expense_error_responses(tmp_path):
+    with TestClient(create_app(tmp_path / "errors.db")) as client:
+        assert client.get("/api/expenses/123").json() == {"detail": "Expense not found"}
+        assert client.delete("/api/expenses/123").json() == {
+            "detail": "Expense not found"
+        }
+        response = client.get("/api/expenses", params={"min_amount": "invalid"})
+        assert response.status_code == 422
+        assert response.json()["detail"].startswith("Amount must be positive")
+        response = client.get("/api/expenses/stats/month/bad")
+        assert response.status_code == 422
+        assert response.json() == {"detail": "Month must be YYYY-MM"}
+
+
+def test_service_accepts_repository_factory(tmp_path):
+    path = tmp_path / "injection.db"
+    migrate(path)
+    database = Database(path)
+    sessions_seen = []
+
+    def factory(session):
+        sessions_seen.append(session)
+        return ExpenseRepository(session)
+
+    async def exercise():
+        result = await ExpenseService(database, repository_factory=factory).create(
+            ExpenseInput(**expense())
+        )
+        assert result.amount_minor == 1234
+        assert len(sessions_seen) == 1
+        await database.close()
+
+    asyncio.run(exercise())
+    with sqlite3.connect(path) as db:
+        assert db.execute("SELECT amount_minor FROM expenses").fetchone() == (1234,)

@@ -1,19 +1,10 @@
 # Changelog
 
-## Phase 1 · typed expense aggregation
+## Phase 1.1 Â· backend refactor
 
-- Moved expense calculation helpers into the service as private methods and replaced fixed-field aggregation dictionaries with Pydantic statistics and monthly-total models. Currency, category and month totals retain keyed mappings for their dynamic values; API response shapes remain unchanged.
-- The locked backend suite passed 7 tests, including checks for aggregation response fields, extrema and empty monthly groups.
-
-## Phase 1 · layer boundaries
-
-- Repositories return ORM models; services map them to Pydantic DTOs. Standardized imports into standard-library, third-party and project groups at the start of each file.
-- The locked backend test suite passed 7 tests, including direct checks of repository and service return types.
-
-## Phase 1 · expense architecture refactor
-
-- Replaced expense SQL queries with an async SQLAlchemy ORM repository, added class-based async controllers and typed Pydantic responses, and kept service-owned transactions and existing SQLite migrations. The API and database format remain compatible.
-- The locked backend test suite passed 6 tests, including version 1 migration and rollback after a flushed write. Starlette emitted the existing TestClient deprecation warning.
+- Refactored expense handling into async class-based FastAPI controllers, services with transaction ownership, SQLAlchemy ORM repositories, and Pydantic inputs, outputs and statistics. Repositories return database models; services return DTOs. Existing SQLite migrations and the API and database formats remain compatible.
+- Added typed repository write and filter models, private service calculation methods, shared expense domain values, specific errors with centralized HTTP responses, and a repository factory for injection. Standardized top-level imports and added Ruff formatting and lint checks.
+- The locked backend suite passed 9 tests, including migration, persistence, Unicode filters, rollback after a flushed write, typed layer boundaries, injected repository use and error responses. Ruff lint and format checks passed. The existing Starlette TestClient deprecation warning remains.
 
 ## Phase 1 Â· expense refinement
 

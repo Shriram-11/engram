@@ -1,0 +1,6 @@
+class ExpenseValidationError(ValueError):
+    """An expense operation failed a business validation rule."""
+
+
+class ExpenseNotFoundError(Exception):
+    """An expense does not exist."""
