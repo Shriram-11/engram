@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Engram · Expenses</title>
+    <link rel="stylesheet" href="/static/style.css" />
+  </head>
+  <body>
+    <main>
+      <header><h1>Expenses, in view.</h1></header>
+      <div class="layout">
+        <section class="card">
+          <h2 id="form-title">Add an expense</h2>
+          <p>Amounts are recorded in Indian rupees.</p>
+          <form id="expense-form">
+            <label
+              >Amount (₹)<input
+                name="amount"
+                inputmode="decimal"
+                placeholder="0.00"
+                required /></label
+            ><label
+              >Category<input
+                name="category"
+                placeholder="e.g. Groceries"
+                required
+                maxlength="100" /></label
+            ><label
+              >Date<input name="expense_date" type="date" required /></label
+            ><label
+              >Note <span>(optional)</span
+              ><input
+                name="description"
+                maxlength="500"
+                placeholder="What was this for?"
+            /></label>
+            <div class="actions">
+              <button type="submit" id="save">Save expense</button
+              ><button type="button" class="secondary" id="cancel" hidden>
+                Cancel edit
+              </button>
+            </div>
+            <p id="form-message" role="alert"></p>
+          </form>
+        </section>
+        <section class="history">
+          <div class="heading">
+            <div><h2>Expense history</h2></div>
+            <div class="total">
+              <span>Filtered total</span><strong id="total">₹0.00</strong>
+            </div>
+          </div>
+          <form id="filters" class="filters">
+            <label>From<input name="start" type="date" /></label
+            ><label>To<input name="end" type="date" /></label
+            ><label
+              >Category<input
+                name="category"
+                placeholder="All categories" /></label
+            ><button type="submit">Apply filters</button
+            ><button type="button" class="secondary" id="clear">Clear</button>
+          </form>
+          <p id="summary"></p>
+          <p id="list-message" role="status"></p>
+          <div id="list"></div>
+        </section>
+      </div>
+    </main>
+    <script type="module" src="/static/app.js"></script>
+  </body>
+</html>

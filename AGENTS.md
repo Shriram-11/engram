@@ -4,8 +4,9 @@
 
 - Read the README, the active milestone in `docs/roadmap.md`, and the dependency rules in `docs/phase-0.md` before changing code.
 - Keep changes within the milestone being worked on. If a new dependency or shared abstraction is needed, describe the concrete use case and how to verify it.
-- A separate GPT Terra session makes code edits; the primary chat orchestrates plans and reviews. Preserve the learning intent by explaining decisions and verification.
+- The primary chat and maintainer plan phases and coordinate; GPT Terra handles implementation and repository edits; GPT Luna or a similar smaller model runs tests and routine verification and reports evidence. Preserve the learning intent by explaining decisions and verification.
 - When finishing a milestone, report the observed verification results and any open items.
+- Create a focused local Git commit for each completed, verified milestone; push only when requested.
 
 ## Architecture
 
@@ -22,3 +23,5 @@
 - Use the existing test command once it is documented in the README. Add targeted tests for new business rules, data migrations, and user-visible failure cases.
 - For model or prompt changes, run the relevant versioned evaluation cases and record the model configuration. Verify database state for any test that exercises a write.
 - Check diff scope and ignored files before committing. Explain any skipped or unavailable checks.
+
+- Read and update [CHANGELOG.md](CHANGELOG.md) at milestone boundaries.
