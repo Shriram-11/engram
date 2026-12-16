@@ -1,60 +1,56 @@
-from sqlite3 import Connection
-from typing import Any
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from engram.domain_model.dtos.expense import ExpenseOutput
 from engram.domain_model.models.expense import Expense
 
-ExpenseValues = tuple[str, int, str, str, str, str]
 
+class ExpenseRepository:
+    def __init__(self, session: AsyncSession):
+        self.session = session
 
-def one(db: Connection, identifier: int) -> dict[str, Any] | None:
-    row = db.execute("SELECT * FROM expenses WHERE id=?", (identifier,)).fetchone()
-    return Expense(**dict(row)).as_dict() if row else None
+    async def get(self, identifier: int) -> ExpenseOutput | None:
+        item = await self.session.get(Expense, identifier)
+        return ExpenseOutput.model_validate(item) if item else None
 
+    async def create(self, values: dict) -> ExpenseOutput:
+        item = Expense(**values)
+        self.session.add(item)
+        await self.session.flush()
+        return ExpenseOutput.model_validate(item)
 
-def create(db: Connection, values: ExpenseValues) -> dict:
-    cur = db.execute(
-        "INSERT INTO expenses (name, amount_minor, currency, category, description, expense_date) VALUES (?,?,?,?,?,?)",
-        values,
-    )
-    return one(db, cur.lastrowid)
+    async def update(self, identifier: int, values: dict) -> ExpenseOutput | None:
+        item = await self.session.get(Expense, identifier)
+        if item is None:
+            return None
+        for key, value in values.items():
+            setattr(item, key, value)
+        await self.session.flush()
+        return ExpenseOutput.model_validate(item)
 
+    async def delete(self, identifier: int) -> bool:
+        item = await self.session.get(Expense, identifier)
+        if item is None:
+            return False
+        await self.session.delete(item)
+        await self.session.flush()
+        return True
 
-def update(db: Connection, identifier: int, values: ExpenseValues) -> dict | None:
-    cur = db.execute(
-        "UPDATE expenses SET name=?, amount_minor=?, currency=?, category=?, description=?, expense_date=? WHERE id=?",
-        (*values, identifier),
-    )
-    return one(db, identifier) if cur.rowcount else None
-
-
-def delete(db: Connection, identifier: int) -> bool:
-    return db.execute("DELETE FROM expenses WHERE id=?", (identifier,)).rowcount > 0
-
-
-def history(
-    db: Connection,
-    start: str | None = None,
-    end: str | None = None,
-    category: str | None = None,
-    currency: str | None = None,
-    name: str | None = None,
-    minimum: int | None = None,
-    maximum: int | None = None,
-    order: str = "desc",
-) -> list[dict]:
-    sql = "SELECT * FROM expenses WHERE 1=1"
-    args = []
-    for condition, value in [
-        ("expense_date >= ?", start),
-        ("expense_date < ?", end),
-        ("category = ?", category),
-        ("currency = ?", currency),
-        ("instr(casefold(name), ?) > 0", name.casefold() if name else None),
-        ("amount_minor >= ?", minimum),
-        ("amount_minor <= ?", maximum),
-    ]:
-        if value is not None:
-            sql += " AND " + condition
-            args.append(value)
-    direction = "ASC" if order == "asc" else "DESC"
-    sql += f" ORDER BY expense_date {direction}, id {direction}"
-    return [Expense(**dict(row)).as_dict() for row in db.execute(sql, args)]
+    async def history(self, start=None, end=None, category=None, currency=None,
+                      name=None, minimum=None, maximum=None, order="desc") -> list[ExpenseOutput]:
+        query = select(Expense)
+        for condition, value in (
+            (Expense.expense_date >= start if start is not None else None, start),
+            (Expense.expense_date < end if end is not None else None, end),
+            (Expense.category == category, category),
+            (Expense.currency == currency, currency),
+            (func.instr(func.casefold(Expense.name), name.casefold()) > 0 if name else None, name),
+            (Expense.amount_minor >= minimum if minimum is not None else None, minimum),
+            (Expense.amount_minor <= maximum if maximum is not None else None, maximum),
+        ):
+            if value is not None and condition is not None:
+                query = query.where(condition)
+        columns = (Expense.expense_date, Expense.id)
+        query = query.order_by(*(column.asc() if order == "asc" else column.desc() for column in columns))
+        result = await self.session.scalars(query)
+        return [ExpenseOutput.model_validate(item) for item in result]

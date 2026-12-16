@@ -8,7 +8,7 @@ Build a local-first assistant that captures and retrieves personal information t
 
 Engram keeps the browser application in `frontend/` and the FastAPI application in `backend/`. The frontend uses the backend's HTTP API. Phase 1 provides manual expense tracking through the local API and browser interface.
 
-The backend is organized by layer, with features assembled in `module/`. All records live in one local SQLite database; later search uses FTS5 and, when needed, a SQLite vector extension. AI tools will call the same services through an in-process registry. MCP is optional for external hosts.
+The backend uses async FastAPI controller methods, Pydantic DTOs, service classes and SQLAlchemy ORM repositories, with features assembled in `module/`. Services own transactions; async SQLite access uses aiosqlite. Existing SQLite migrations remain in `storage/`. All records live in one local SQLite database; later search uses FTS5 and, when needed, a SQLite vector extension. AI tools will call the same services through an in-process registry. MCP is optional for external hosts.
 
 - [Phase 1 plan and evidence](docs/phase-1.md)
 - [Changelog](CHANGELOG.md) records milestone outcomes.

@@ -96,3 +96,52 @@ class ExpenseInput(BaseModel):
                 f"{info.field_name} must be at most {limit} characters and name must not be blank"
             )
         return value
+
+
+class ExpenseOutput(BaseModel):
+    model_config = {"from_attributes": True}
+
+    id: int
+    name: str
+    amount_minor: int
+    currency: Currency
+    category: Category
+    description: str
+    expense_date: str
+    legacy_category: str | None
+
+
+class MonthlyTotal(BaseModel):
+    month: str
+    total_minor: int
+    previous_total_minor: int
+    delta_minor: int
+    delta_percent: float | None
+
+
+class CurrencyStats(BaseModel):
+    total_minor: int
+    count: int
+    by_category: dict[str, int]
+    by_month: dict[str, int]
+    min: ExpenseOutput | None
+    max: ExpenseOutput | None
+    average_minor: int | None
+    top_category: str | None
+    monthly: list[MonthlyTotal]
+    previous_total_minor: int | None = None
+    delta_minor: int | None = None
+    delta_percent: float | None = None
+
+
+class ExpenseHistory(BaseModel):
+    expenses: list[ExpenseOutput]
+    by_currency: dict[str, CurrencyStats]
+
+
+class ExpenseStats(BaseModel):
+    by_currency: dict[str, CurrencyStats]
+
+
+class MonthlyExpenseStats(ExpenseStats):
+    month: str

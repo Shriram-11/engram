@@ -24,3 +24,10 @@ Use INR and integer paise, date-only expense dates, and Asia/Kolkata for any der
 Expenses have a required name, fixed categories and INR/USD/EUR/GBP currency. Version 1 records migrate atomically, retaining IDs, descriptions and original categories; unknown categories map to `other`. Date-only inputs mean Kolkata midnight, aware datetimes are stored in UTC, and day filters and monthly reports use Kolkata calendar boundaries. The browser preserves an existing timestamp when its date is unchanged. Filter by dates, literal casefolded name, category, currency, amount range and sort direction. Statistics never combine currencies; averages round half up to minor units and month comparisons use the preceding calendar month. The refinement uses `tzdata` for portable timezone rules on Windows.
 
 Verification: `uv run --locked --project backend pytest backend/tests -q` passed 5 tests, with the existing upstream TestClient deprecation warning. Independent synthetic checks covered v1 migration, date and month boundaries, combined filters, sorting, invalid inputs, currency isolation and a -100% monthly change. Chrome verification covered CRUD, validation, combined filters, insights and preservation of an exact timestamp during a name-only edit. The test suite now supplies disposable default database paths during collection and individual tests.
+
+
+## Expense architecture refactor
+
+Expense endpoints use async controller methods and typed Pydantic request and response DTOs. The expense service owns transaction boundaries and uses an async SQLAlchemy repository; SQLite access uses aiosqlite and registers the Unicode casefold function on each connection. Existing SQLite schema and version migrations remain in the storage layer. The API and persisted data formats are unchanged.
+
+Verification: `uv run --locked --project backend pytest backend/tests -q` passed 6 tests, including v1 migration, persistence and Unicode filters, and a simulated failure after an ORM flush that left the database empty. Starlette emitted its existing TestClient deprecation warning.

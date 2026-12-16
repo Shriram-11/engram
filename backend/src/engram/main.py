@@ -5,16 +5,22 @@ from fastapi.staticfiles import StaticFiles
 from pathlib import Path
 from engram.config import database_path
 from engram.storage.sqlite import migrate
+from engram.storage.database import Database
 from engram.module.expenses import register
 
 
 def create_app(path=None):
     path = path or database_path()
 
+    database = Database(path)
+
     @asynccontextmanager
     async def lifespan(app):
         migrate(path)
-        yield
+        try:
+            yield
+        finally:
+            await database.close()
 
     app = FastAPI(title="Engram", lifespan=lifespan)
 
@@ -22,7 +28,7 @@ def create_app(path=None):
     def health():
         return {"status": "ok"}
 
-    register(app, path)
+    register(app, database)
     frontend = Path(__file__).resolve().parents[3] / "frontend"
     app.mount("/static", StaticFiles(directory=frontend), name="static")
 

@@ -1,8 +1,7 @@
 from datetime import date, datetime, timedelta
 from decimal import Decimal, ROUND_HALF_UP
-from pathlib import Path
-from engram.storage.sqlite import connect
-from engram.domain_model.repositories import expense as repo
+from engram.domain_model.repositories.expense import ExpenseRepository
+from engram.storage.database import Database
 from engram.domain_model.dtos.expense import ExpenseInput, LOCAL, minor_units, utc_text
 
 
@@ -77,36 +76,36 @@ def aggregate(rows):
 
 
 class ExpenseService:
-    def __init__(self, path: Path) -> None:
-        self.path = path
+    def __init__(self, database: Database) -> None:
+        self.database = database
 
-    def values(self, data: ExpenseInput) -> repo.ExpenseValues:
-        return (
-            data.name,
-            minor_units(data.amount),
-            data.currency.value,
-            data.category.value,
-            data.description,
-            utc_text(data.expense_date),
-        )
+    def values(self, data: ExpenseInput) -> dict:
+        return {
+            "name": data.name,
+            "amount_minor": minor_units(data.amount),
+            "currency": data.currency.value,
+            "category": data.category.value,
+            "description": data.description,
+            "expense_date": utc_text(data.expense_date),
+        }
 
-    def create(self, data: ExpenseInput) -> dict:
-        with connect(self.path) as db:
-            return repo.create(db, self.values(data))
+    async def create(self, data: ExpenseInput):
+        async with self.database.sessions() as session, session.begin():
+            return await ExpenseRepository(session).create(self.values(data))
 
-    def get(self, identifier: int) -> dict | None:
-        with connect(self.path) as db:
-            return repo.one(db, identifier)
+    async def get(self, identifier: int):
+        async with self.database.sessions() as session:
+            return await ExpenseRepository(session).get(identifier)
 
-    def update(self, identifier: int, data: ExpenseInput) -> dict | None:
-        with connect(self.path) as db:
-            return repo.update(db, identifier, self.values(data))
+    async def update(self, identifier: int, data: ExpenseInput):
+        async with self.database.sessions() as session, session.begin():
+            return await ExpenseRepository(session).update(identifier, self.values(data))
 
-    def delete(self, identifier: int) -> bool:
-        with connect(self.path) as db:
-            return repo.delete(db, identifier)
+    async def delete(self, identifier: int):
+        async with self.database.sessions() as session, session.begin():
+            return await ExpenseRepository(session).delete(identifier)
 
-    def history(
+    async def history(
         self,
         start=None,
         end=None,
@@ -125,9 +124,8 @@ class ExpenseService:
             raise ValueError("Minimum amount must not exceed maximum")
         if end == date.max:
             raise ValueError("End date is too large")
-        with connect(self.path) as db:
-            rows = repo.history(
-                db,
+        async with self.database.sessions() as session:
+            records = await ExpenseRepository(session).history(
                 utc_text(start) if start else None,
                 utc_text(end + timedelta(days=1)) if end else None,
                 category,
@@ -137,11 +135,13 @@ class ExpenseService:
                 high,
                 order,
             )
+        rows = [record.model_dump(mode="json") for record in records]
         return {"expenses": rows, "by_currency": aggregate(rows)}
 
-    def stats(self, month: str | None = None) -> dict:
-        with connect(self.path) as db:
-            rows = repo.history(db)
+    async def stats(self, month: str | None = None) -> dict:
+        async with self.database.sessions() as session:
+            records = await ExpenseRepository(session).history()
+        rows = [record.model_dump(mode="json") for record in records]
         all_stats = aggregate(rows)
         if month is None:
             return {"by_currency": all_stats}

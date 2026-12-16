@@ -1,5 +1,10 @@
 # Changelog
 
+## Phase 1 · expense architecture refactor
+
+- Replaced expense SQL queries with an async SQLAlchemy ORM repository, added class-based async controllers and typed Pydantic responses, and kept service-owned transactions and existing SQLite migrations. The API and database format remain compatible.
+- The locked backend test suite passed 6 tests, including version 1 migration and rollback after a flushed write. Starlette emitted the existing TestClient deprecation warning.
+
 ## Phase 1 Â· expense refinement
 
 - Added fixed categories and currencies, names, UTC timestamps, inclusive filters and currency-separated monthly insights. Version 1 data migrates with original categories retained. Locked tests, independent synthetic migration and boundary checks, and Chrome CRUD, filters and insights verification passed.

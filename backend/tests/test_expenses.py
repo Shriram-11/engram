@@ -172,3 +172,34 @@ def test_migrate_v1(tmp_path):
         assert client.get("/api/expenses/8").json()["category"] == "dining"
     with sqlite3.connect(path) as db:
         assert db.execute("PRAGMA user_version").fetchone()[0] == 2
+
+
+def test_service_rolls_back_after_flushed_write(tmp_path, monkeypatch):
+    import asyncio
+
+    from engram.domain_model.dtos.expense import ExpenseInput
+    from engram.domain_model.repositories.expense import ExpenseRepository
+    from engram.services.expenses import ExpenseService
+    from engram.storage.database import Database
+    from engram.storage.sqlite import migrate
+
+    path = tmp_path / "rollback.db"
+    migrate(path)
+    database = Database(path)
+    original_create = ExpenseRepository.create
+
+    async def fail_after_flush(self, values):
+        await original_create(self, values)
+        raise RuntimeError("simulated failure after flush")
+
+    monkeypatch.setattr(ExpenseRepository, "create", fail_after_flush)
+
+    async def exercise():
+        import pytest
+        with pytest.raises(RuntimeError, match="simulated failure"):
+            await ExpenseService(database).create(ExpenseInput(**expense()))
+        await database.close()
+
+    asyncio.run(exercise())
+    with sqlite3.connect(path) as db:
+        assert db.execute("SELECT COUNT(*) FROM expenses").fetchone()[0] == 0
