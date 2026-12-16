@@ -144,6 +144,12 @@ def test_stats_currency_gap_and_empty(tmp_path):
         assert (
             stats["INR"]["total_minor"] == 6000 and stats["USD"]["total_minor"] == 500
         )
+        assert set(stats["INR"]) == {
+            "total_minor", "count", "by_category", "by_month", "min", "max",
+            "average_minor", "top_category", "monthly",
+        }
+        assert stats["INR"]["min"]["amount_minor"] == 1000
+        assert stats["INR"]["max"]["amount_minor"] == 3000
         series = stats["INR"]["monthly"]
         assert (
             series[1]["delta_percent"] == 100
@@ -155,6 +161,8 @@ def test_stats_currency_gap_and_empty(tmp_path):
         march = client.get("/api/expenses/stats/month/2026-03").json()["by_currency"]
         assert march["INR"]["delta_percent"] == -100
         assert march["INR"]["average_minor"] is None
+        assert march["INR"]["min"] is None and march["INR"]["max"] is None
+        assert march["INR"]["by_category"] == {}
         assert (
             client.get("/api/expenses/stats/month/2026-06").json()["by_currency"] == {}
         )

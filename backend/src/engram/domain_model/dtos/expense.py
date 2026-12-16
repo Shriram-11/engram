@@ -123,12 +123,12 @@ class MonthlyTotal(BaseModel):
 class CurrencyStats(BaseModel):
     total_minor: int
     count: int
-    by_category: dict[str, int]
+    by_category: dict[Category, int]
     by_month: dict[str, int]
     min: ExpenseOutput | None
     max: ExpenseOutput | None
     average_minor: int | None
-    top_category: str | None
+    top_category: Category | None
     monthly: list[MonthlyTotal]
     previous_total_minor: int | None = None
     delta_minor: int | None = None
@@ -137,11 +137,11 @@ class CurrencyStats(BaseModel):
 
 class ExpenseHistory(BaseModel):
     expenses: list[ExpenseOutput]
-    by_currency: dict[str, CurrencyStats]
+    by_currency: dict[Currency, CurrencyStats]
 
 
 class ExpenseStats(BaseModel):
-    by_currency: dict[str, CurrencyStats]
+    by_currency: dict[Currency, CurrencyStats]
 
 
 class MonthlyExpenseStats(ExpenseStats):

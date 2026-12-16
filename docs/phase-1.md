@@ -33,3 +33,5 @@ Expense endpoints use async controller methods and typed Pydantic request and re
 Verification: `uv run --locked --project backend pytest backend/tests -q` passed 6 tests, including v1 migration, persistence and Unicode filters, and a simulated failure after an ORM flush that left the database empty. Starlette emitted its existing TestClient deprecation warning.
 
 The repository returns ORM models, and the service maps them to DTOs. The locked backend suite passed 7 tests, including a direct check of these boundaries.
+
+Expense aggregation uses private service methods and typed statistics DTOs, with dynamic currency, category and month mappings. The locked backend suite passed 7 tests, including aggregation response and empty-group checks.
