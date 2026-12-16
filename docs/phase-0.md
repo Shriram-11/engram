@@ -47,6 +47,7 @@ engram/
 
 ### Dependency rules
 
+- Repositories return database models; services map them to DTOs before returning them to callers. Keep imports at the top of each file, grouped as standard library, third-party dependencies, then project imports.
 - Controllers handle HTTP and call services. Services enforce business rules and own transaction boundaries. DTOs define typed service inputs and outputs; repositories own queries and mapping, and models hold database models. Avoid generic `models.py` and `domain_model.py` files.
 - The singular `module/` assembles and registers features. `main.py` starts the application; `storage/` manages SQLite connections, sessions, and migrations. Configure the database path so tests can use a temporary database.
 - `clients/` handles outbound integrations such as Ollama. The standalone browser frontend calls the backend through its HTTP client.

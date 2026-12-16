@@ -1,5 +1,10 @@
 # Changelog
 
+## Phase 1 · layer boundaries
+
+- Repositories return ORM models; services map them to Pydantic DTOs. Standardized imports into standard-library, third-party and project groups at the start of each file.
+- The locked backend test suite passed 7 tests, including direct checks of repository and service return types.
+
 ## Phase 1 · expense architecture refactor
 
 - Replaced expense SQL queries with an async SQLAlchemy ORM repository, added class-based async controllers and typed Pydantic responses, and kept service-owned transactions and existing SQLite migrations. The API and database format remain compatible.

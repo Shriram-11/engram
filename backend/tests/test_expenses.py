@@ -1,6 +1,18 @@
-from fastapi.testclient import TestClient
-from engram.main import create_app
+import asyncio
 import sqlite3
+
+import pytest
+from fastapi.testclient import TestClient
+
+from engram.domain_model.dtos.expense import (
+    ExpenseHistory, ExpenseInput, ExpenseOutput, ExpenseStats, MonthlyExpenseStats,
+)
+from engram.domain_model.models.expense import Expense
+from engram.domain_model.repositories.expense import ExpenseRepository
+from engram.main import create_app
+from engram.services.expenses import ExpenseService
+from engram.storage.database import Database
+from engram.storage.sqlite import migrate
 
 
 def expense(
@@ -175,14 +187,6 @@ def test_migrate_v1(tmp_path):
 
 
 def test_service_rolls_back_after_flushed_write(tmp_path, monkeypatch):
-    import asyncio
-
-    from engram.domain_model.dtos.expense import ExpenseInput
-    from engram.domain_model.repositories.expense import ExpenseRepository
-    from engram.services.expenses import ExpenseService
-    from engram.storage.database import Database
-    from engram.storage.sqlite import migrate
-
     path = tmp_path / "rollback.db"
     migrate(path)
     database = Database(path)
@@ -195,7 +199,6 @@ def test_service_rolls_back_after_flushed_write(tmp_path, monkeypatch):
     monkeypatch.setattr(ExpenseRepository, "create", fail_after_flush)
 
     async def exercise():
-        import pytest
         with pytest.raises(RuntimeError, match="simulated failure"):
             await ExpenseService(database).create(ExpenseInput(**expense()))
         await database.close()
@@ -203,3 +206,26 @@ def test_service_rolls_back_after_flushed_write(tmp_path, monkeypatch):
     asyncio.run(exercise())
     with sqlite3.connect(path) as db:
         assert db.execute("SELECT COUNT(*) FROM expenses").fetchone()[0] == 0
+
+
+def test_repository_models_and_service_dtos(tmp_path):
+    path = tmp_path / "boundary.db"
+    migrate(path)
+    database = Database(path)
+    service = ExpenseService(database)
+
+    async def exercise():
+        created = await service.create(ExpenseInput(**expense()))
+        assert isinstance(created, ExpenseOutput)
+        async with database.sessions() as session:
+            repository = ExpenseRepository(session)
+            assert isinstance(await repository.get(created.id), Expense)
+            assert all(isinstance(item, Expense) for item in await repository.history())
+        assert isinstance(await service.get(created.id), ExpenseOutput)
+        assert isinstance(await service.update(created.id, ExpenseInput(**expense("2"))), ExpenseOutput)
+        assert isinstance(await service.history(), ExpenseHistory)
+        assert isinstance(await service.stats(), ExpenseStats)
+        assert isinstance(await service.stats("2026-01"), MonthlyExpenseStats)
+        await database.close()
+
+    asyncio.run(exercise())

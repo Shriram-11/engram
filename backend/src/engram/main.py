@@ -1,12 +1,14 @@
 from contextlib import asynccontextmanager
+from pathlib import Path
+
 from fastapi import FastAPI
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
-from pathlib import Path
+
 from engram.config import database_path
-from engram.storage.sqlite import migrate
-from engram.storage.database import Database
 from engram.module.expenses import register
+from engram.storage.database import Database
+from engram.storage.sqlite import migrate
 
 
 def create_app(path=None):

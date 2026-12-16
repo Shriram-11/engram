@@ -1,8 +1,18 @@
 from datetime import date, datetime, timedelta
 from decimal import Decimal, ROUND_HALF_UP
+
+from engram.domain_model.dtos.expense import (
+    LOCAL,
+    ExpenseHistory,
+    ExpenseInput,
+    ExpenseOutput,
+    ExpenseStats,
+    MonthlyExpenseStats,
+    minor_units,
+    utc_text,
+)
 from engram.domain_model.repositories.expense import ExpenseRepository
 from engram.storage.database import Database
-from engram.domain_model.dtos.expense import ExpenseInput, LOCAL, minor_units, utc_text
 
 
 def local_month(row):
@@ -89,19 +99,22 @@ class ExpenseService:
             "expense_date": utc_text(data.expense_date),
         }
 
-    async def create(self, data: ExpenseInput):
+    async def create(self, data: ExpenseInput) -> ExpenseOutput:
         async with self.database.sessions() as session, session.begin():
-            return await ExpenseRepository(session).create(self.values(data))
+            item = await ExpenseRepository(session).create(self.values(data))
+            return ExpenseOutput.model_validate(item)
 
-    async def get(self, identifier: int):
+    async def get(self, identifier: int) -> ExpenseOutput | None:
         async with self.database.sessions() as session:
-            return await ExpenseRepository(session).get(identifier)
+            item = await ExpenseRepository(session).get(identifier)
+            return ExpenseOutput.model_validate(item) if item is not None else None
 
-    async def update(self, identifier: int, data: ExpenseInput):
+    async def update(self, identifier: int, data: ExpenseInput) -> ExpenseOutput | None:
         async with self.database.sessions() as session, session.begin():
-            return await ExpenseRepository(session).update(identifier, self.values(data))
+            item = await ExpenseRepository(session).update(identifier, self.values(data))
+            return ExpenseOutput.model_validate(item) if item is not None else None
 
-    async def delete(self, identifier: int):
+    async def delete(self, identifier: int) -> bool:
         async with self.database.sessions() as session, session.begin():
             return await ExpenseRepository(session).delete(identifier)
 
@@ -115,7 +128,7 @@ class ExpenseService:
         min_amount=None,
         max_amount=None,
         order="desc",
-    ) -> dict:
+    ) -> ExpenseHistory:
         if start and end and start > end:
             raise ValueError("Start date must precede end date")
         low = minor_units(min_amount, True) if min_amount is not None else None
@@ -135,16 +148,18 @@ class ExpenseService:
                 high,
                 order,
             )
-        rows = [record.model_dump(mode="json") for record in records]
-        return {"expenses": rows, "by_currency": aggregate(rows)}
+            expenses = [ExpenseOutput.model_validate(record) for record in records]
+        rows = [expense.model_dump(mode="json") for expense in expenses]
+        return ExpenseHistory(expenses=expenses, by_currency=aggregate(rows))
 
-    async def stats(self, month: str | None = None) -> dict:
+    async def stats(self, month: str | None = None) -> ExpenseStats | MonthlyExpenseStats:
         async with self.database.sessions() as session:
             records = await ExpenseRepository(session).history()
-        rows = [record.model_dump(mode="json") for record in records]
+            expenses = [ExpenseOutput.model_validate(record) for record in records]
+        rows = [expense.model_dump(mode="json") for expense in expenses]
         all_stats = aggregate(rows)
         if month is None:
-            return {"by_currency": all_stats}
+            return ExpenseStats(by_currency=all_stats)
         try:
             parsed = date.fromisoformat(month + "-01")
             if parsed.strftime("%Y-%m") != month:
@@ -181,4 +196,4 @@ class ExpenseService:
                 if previous
                 else None
             )
-        return {"month": month, "by_currency": selected}
+        return MonthlyExpenseStats(month=month, by_currency=selected)

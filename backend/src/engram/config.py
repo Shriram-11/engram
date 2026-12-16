@@ -1,5 +1,5 @@
-from pathlib import Path
 import os
+from pathlib import Path
 
 DEFAULT_DB = Path(__file__).resolve().parents[3] / "data" / "engram.db"
 

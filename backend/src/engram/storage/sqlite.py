@@ -1,8 +1,9 @@
 import sqlite3
-from contextlib import contextmanager
-from pathlib import Path
 from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import date
+from pathlib import Path
+
 from engram.domain_model.dtos.expense import Category, Currency, utc_text
 
 
