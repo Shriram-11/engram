@@ -44,6 +44,8 @@ See [Phase 0](phase-0.md) for the directory tree and setup details.
 
 **Agent architecture note (before 4.1):** Evaluate centralizing the conversational agent around a shared system prompt, registered tools with argument schemas, and conversation context for follow-up questions. Keep domain validation and write confirmation in application services. Use the existing expense evaluations to check the transition before adding more modules.
 
+The current experience feels like a scripted chatbot because ordinary conversational variations can require new routing rules. Improve the model's semantic intent recognition and tool selection, even with small local models. Aim to reduce phrase-specific rules and retain deterministic logic for validation, date arithmetic, business rules and safe execution. Evaluate unfamiliar paraphrases, informal wording, typos and follow-up questions alongside the existing cases.
+
 Local reference: the earlier `../local-agent/app` project is an experimental implementation worth reviewing. Start with `chat.py` (`build_system_prompt`, `assemble_context_messages`, `stream_chat_response`). Its `memory.py` and `retrieval.py` may also provide ideas for later phases. Review the design and reuse only the parts that fit Engram's architecture.
 
 | Milestone | Outcome | Completion check |
