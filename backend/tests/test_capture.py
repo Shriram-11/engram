@@ -1,0 +1,151 @@
+from datetime import date
+
+import pytest
+
+from engram.domain_model.dtos.capture import Extraction, ProposedExpense
+from engram.services.capture import CaptureService
+
+
+class Fake:
+    def __init__(self, rows, clarification=None):
+        self.value = Extraction(records=rows, clarification=clarification)
+
+    async def generate(self, prompt, schema):
+        return self.value
+
+
+def row(**changes):
+    values = dict(
+        name="groceries",
+        amount="250",
+        category="groceries",
+        currency=None,
+        description=None,
+        date_expression="yesterday",
+    )
+    return ProposedExpense(**(values | changes))
+
+
+@pytest.mark.anyio
+async def test_preview_defaults_and_fixed_clock():
+    result = await CaptureService(
+        Fake([row(), row(name="bus", category="transport")]), lambda: date(2026, 12, 18)
+    ).preview("expenses")
+    assert result.status == "ready"
+    assert len(result.records) == 2
+    assert result.records[0].expense_date == date(2026, 12, 17)
+    assert result.records[0].currency == "INR"
+
+
+@pytest.mark.anyio
+async def test_preview_clarifies_incomplete_or_ambiguous():
+    for proposed in [
+        row(amount=None),
+        row(date_expression="last Friday"),
+        row(currency="XYZ"),
+    ]:
+        result = await CaptureService(
+            Fake([row(), proposed]), lambda: date(2026, 12, 18)
+        ).preview("expenses XYZ")
+        assert result.status == "clarification"
+        assert not result.records
+
+
+@pytest.fixture
+def anyio_backend():
+    return "asyncio"
+
+
+def test_capture_routes_preview_and_atomic_validation(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from engram.main import create_app
+    from engram.services.ollama import OllamaClient
+
+    async def generate(self, prompt, schema):
+        return Extraction(records=[row()], clarification=None)
+
+    monkeypatch.setattr(OllamaClient, "generate", generate)
+    with TestClient(create_app(tmp_path / "db")) as client:
+        preview = client.post("/api/capture/preview", json={"text": "spent 250"})
+        assert preview.status_code == 200
+        assert client.get("/api/expenses").json()["expenses"] == []
+        record = preview.json()["records"][0]
+        invalid = dict(record, amount="bad")
+        assert (
+            client.post(
+                "/api/capture/save", json={"records": [record, invalid]}
+            ).status_code
+            == 422
+        )
+        assert client.get("/api/expenses").json()["expenses"] == []
+        saved = client.post("/api/capture/save", json={"records": [record, record]})
+        assert saved.status_code == 201
+        assert len(client.get("/api/expenses").json()["expenses"]) == 2
+
+
+def test_failed_batch_rolls_back(tmp_path):
+    import asyncio
+
+    from engram.domain_model.dtos.expense import ExpenseInput
+    from engram.domain_model.repositories.expense import ExpenseRepository
+    from engram.services.expenses import ExpenseService
+    from engram.storage.database import Database
+    from engram.storage.sqlite import migrate
+
+    class FailingRepository(ExpenseRepository):
+        async def create(self, data):
+            if data.name == "fail":
+                raise RuntimeError("failure")
+            return await super().create(data)
+
+    async def run():
+        path = tmp_path / "db"
+        migrate(path)
+        database = Database(path)
+        service = ExpenseService(database, FailingRepository)
+        data = dict(amount="1", category="other", expense_date="2026-01-01")
+        with pytest.raises(RuntimeError):
+            await service.create_many(
+                [ExpenseInput(name="ok", **data), ExpenseInput(name="fail", **data)]
+            )
+        assert (await service.history()).expenses == []
+        await database.close()
+
+    asyncio.run(run())
+
+
+@pytest.mark.anyio
+async def test_ollama_malformed_and_unavailable(monkeypatch):
+    import httpx
+
+    from engram.domain_model.errors import ModelOutputError, ModelUnavailableError
+    from engram.services.ollama import OllamaClient
+
+    class FakeClient:
+        def __init__(self, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            pass
+
+        async def post(self, *args, **kwargs):
+            return httpx.Response(
+                200,
+                json={"response": "not json"},
+                request=httpx.Request("POST", "http://localhost"),
+            )
+
+    monkeypatch.setattr(httpx, "AsyncClient", FakeClient)
+    with pytest.raises(ModelOutputError):
+        await OllamaClient().generate("test", Extraction)
+
+    async def fail(self, *args, **kwargs):
+        raise httpx.ConnectError("unavailable")
+
+    monkeypatch.setattr(FakeClient, "post", fail)
+    with pytest.raises(ModelUnavailableError):
+        await OllamaClient().generate("test", Extraction)

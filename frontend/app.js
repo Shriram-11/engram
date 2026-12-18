@@ -34,7 +34,7 @@ function money(amount, currency) {
   return `${currency} ${(amount / 100).toFixed(2)}`;
 }
 async function request(path, options = {}) {
-  const response = await fetch(`/api/expenses${path}`, {
+  const response = await fetch(`/api${path}`, {
     headers: { "Content-Type": "application/json" },
     ...options,
   });
@@ -100,7 +100,7 @@ function edit(row) {
 async function remove(row) {
   if (!confirm("Delete this expense?")) return;
   try {
-    await request(`/${row.id}`, { method: "DELETE" });
+    await request(`/expenses/${row.id}`, { method: "DELETE" });
     if (editing === row.id) reset();
     await refresh();
   } catch (error) {
@@ -163,10 +163,10 @@ async function refresh() {
       [...new FormData(filters)].filter(([, value]) => value),
     );
     const [history, overall, monthly] = await Promise.all([
-      request(`?${params}`),
-      request("/stats/overall"),
+      request(`/expenses?${params}`),
+      request("/expenses/stats/overall"),
       document.querySelector("#month").value
-        ? request(`/stats/month/${document.querySelector("#month").value}`)
+        ? request(`/expenses/stats/month/${document.querySelector("#month").value}`)
         : Promise.resolve({ by_currency: {} }),
     ]);
     document.querySelector("#summary").textContent =
@@ -195,7 +195,7 @@ form.onsubmit = async (event) => {
     const payload = Object.fromEntries(new FormData(form));
     if (editing && payload.expense_date === originalLocalDay)
       payload.expense_date = originalDate;
-    await request(editing ? `/${editing}` : "", {
+    await request(editing ? `/expenses/${editing}` : "/expenses", {
       method: editing ? "PUT" : "POST",
       body: JSON.stringify(payload),
     });
@@ -225,3 +225,71 @@ document.querySelector("#month").onchange = refresh;
 document.querySelector("#month").value = today().slice(0, 7);
 reset();
 refresh();
+
+const captureForm = document.querySelector("#capture-form");
+const captureButton = document.querySelector("#preview-button");
+const captureSave = document.querySelector("#capture-save");
+const captureMessage = document.querySelector("#capture-message");
+const capturePreview = document.querySelector("#capture-preview");
+let captureRecords = null;
+function captureBusy(busy) {
+  captureButton.disabled = busy;
+  captureSave.disabled = busy;
+  captureForm.elements.text.disabled = busy;
+}
+captureForm.elements.text.oninput = () => {
+  captureRecords = null;
+  captureSave.hidden = true;
+  capturePreview.replaceChildren();
+};
+captureForm.onsubmit = async (event) => {
+  event.preventDefault();
+  if (captureButton.disabled) return;
+  const text = captureForm.elements.text.value;
+  captureBusy(true);
+  captureSave.hidden = true;
+  captureRecords = null;
+  captureMessage.textContent = "";
+  capturePreview.replaceChildren();
+  try {
+    const result = await request("/capture/preview", {
+      method: "POST",
+      body: JSON.stringify({text}),
+    });
+    if (result.status === "clarification") {
+      captureMessage.textContent = result.clarification;
+      return;
+    }
+    captureRecords = result.records;
+    for (const record of result.records) {
+      const paragraph = document.createElement("p");
+      paragraph.textContent = `Name: ${record.name} · Amount: ${record.amount} ${record.currency} · Category: ${record.category} · Date: ${record.expense_date} · Note: ${record.description || "(none)"}`;
+      capturePreview.append(paragraph);
+    }
+    captureMessage.textContent = result.defaults.join("; ");
+    captureSave.hidden = false;
+  } catch (error) {
+    captureMessage.textContent = error.message;
+  } finally {
+    captureBusy(false);
+  }
+};
+captureSave.onclick = async () => {
+  if (!captureRecords || captureSave.disabled) return;
+  captureBusy(true);
+  try {
+    await request("/capture/save", {
+      method: "POST",
+      body: JSON.stringify({records: captureRecords}),
+    });
+    captureRecords = null;
+    captureSave.hidden = true;
+    capturePreview.replaceChildren();
+    captureMessage.textContent = "Expenses saved.";
+    await refresh();
+  } catch (error) {
+    captureMessage.textContent = error.message;
+  } finally {
+    captureBusy(false);
+  }
+};

@@ -1,0 +1,71 @@
+[
+  {
+    "text": "Spent 250 INR on groceries yesterday",
+    "status": "ready",
+    "records": [
+      {
+        "name": "groceries",
+        "amount": "250",
+        "currency": "INR",
+        "category": "groceries",
+        "expense_date": "2026-12-17"
+      }
+    ]
+  },
+  {
+    "text": "Spent 500 on groceries and 120 on transport today",
+    "status": "ready",
+    "records": [
+      {
+        "name": "groceries",
+        "amount": "500",
+        "currency": "INR",
+        "category": "groceries",
+        "expense_date": "2026-12-18"
+      },
+      {
+        "name": "transport",
+        "amount": "120",
+        "currency": "INR",
+        "category": "transport",
+        "expense_date": "2026-12-18"
+      }
+    ]
+  },
+  {
+    "text": "I bought lunch yesterday",
+    "status": "clarification",
+    "records": []
+  },
+  {
+    "text": "Paid 12.50 USD for lunch on 2026-12-15",
+    "status": "ready",
+    "records": [
+      {
+        "name": "lunch",
+        "amount": "12.50",
+        "currency": "USD",
+        "category": "dining",
+        "expense_date": "2026-12-15"
+      }
+    ]
+  },
+  {
+    "text": "Paid 300 INR for groceries",
+    "status": "ready",
+    "records": [
+      {
+        "name": "groceries",
+        "amount": "300",
+        "currency": "INR",
+        "category": "groceries",
+        "expense_date": "2026-12-18"
+      }
+    ]
+  },
+  {
+    "text": "I spent either 50 or 100 rupees on transport today",
+    "status": "clarification",
+    "records": []
+  }
+]

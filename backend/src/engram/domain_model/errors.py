@@ -4,3 +4,11 @@ class ExpenseValidationError(ValueError):
 
 class ExpenseNotFoundError(Exception):
     """An expense does not exist."""
+
+
+class ModelUnavailableError(Exception):
+    pass
+
+
+class ModelOutputError(Exception):
+    pass

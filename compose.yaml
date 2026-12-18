@@ -4,6 +4,11 @@ services:
       context: .
       args:
         PYTHON_VERSION: ${PYTHON_VERSION:-3.12}
+    environment:
+      ENGRAM_OLLAMA_URL: ${ENGRAM_OLLAMA_URL:-http://host.docker.internal:11434}
+      ENGRAM_OLLAMA_MODEL: ${ENGRAM_OLLAMA_MODEL:-qwen2.5:3b}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     ports:
       - "127.0.0.1:8000:8000"
     volumes:

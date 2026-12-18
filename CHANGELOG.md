@@ -1,5 +1,11 @@
 # Changelog
 
+## Phase 2 · Natural-language expense capture
+
+- Added structured Ollama extraction with configurable local model and endpoint, validation against the expense domain, fixed-clock relative dates, and clarification for unresolved fields. The browser previews one or multiple expenses for review before saving through one atomic expense-service transaction.
+- Evaluated `qwen2.5:3b` (Q4_K_M) on six synthetic cases. Measured 37/37 field and status checks, 6/6 exact cases, 4.70 s cold and 1.25–1.97 s warm latency, 1.9 GB disk and 2.2 GB model GPU allocation. The initial installed 8B candidate performed poorly. See the codebase map for configuration and measured baseline.
+- Implementation verification passed 15 backend tests, including failed-batch rollback, invalid inputs and Ollama errors, plus Ruff lint and formatting. Extraction currently supports ISO dates, today and yesterday. Every proposed expense remains subject to user review.
+
 ## Phase 1.1 · backend refactor
 
 - Refactored expense handling into async class-based FastAPI controllers, services with transaction ownership, SQLAlchemy ORM repositories, and Pydantic inputs, outputs and statistics. Repositories return database models; services return DTOs. Existing SQLite migrations and the API and database formats remain compatible.

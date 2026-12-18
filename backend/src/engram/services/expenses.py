@@ -130,9 +130,16 @@ class ExpenseService:
         )
 
     async def create(self, data: ExpenseInput) -> ExpenseOutput:
+        return (await self.create_many([data]))[0]
+
+    async def create_many(self, records: list[ExpenseInput]) -> list[ExpenseOutput]:
         async with self.database.sessions() as session, session.begin():
-            item = await self._repository_factory(session).create(self._values(data))
-            return ExpenseOutput.model_validate(item)
+            repository = self._repository_factory(session)
+            result = []
+            for data in records:
+                item = await repository.create(self._values(data))
+                result.append(ExpenseOutput.model_validate(item))
+            return result
 
     async def get(self, identifier: int) -> ExpenseOutput | None:
         async with self.database.sessions() as session:

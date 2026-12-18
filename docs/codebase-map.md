@@ -50,3 +50,13 @@ Strictly **what is where** and **what was learned**. Read this before grepping o
 - **Kolkata dates & edit preservation:** Date-only inputs mean midnight `Asia/Kolkata` (`tzdata` needed on Windows) stored as UTC `Z`. `frontend/app.js` resends `originalDate` when editing without changing the local day.
 - **Stats edge cases:** `response_model_exclude_unset=True` omits monthly delta keys from overall stats. A month with zero spend after a non-zero previous month returns `total_minor: 0` and `delta_percent: -100.0`.
 - **Live SQLite backup trap:** Stop all app/container processes before copying `data/` so journal/WAL files stay consistent.
+
+
+## Natural-language capture
+
+- `services/ollama.py`: lazy structured Ollama requests; URL and model come from `ENGRAM_OLLAMA_URL` and `ENGRAM_OLLAMA_MODEL`.
+- `services/capture.py`, `domain_model/dtos/capture.py`, `controllers/capture.py`: extraction, preview DTOs, and `/api/capture/preview` / `/api/capture/save`. Preview never writes; save validates all records before one transaction.
+- `backend/eval/capture-v1.json` and `backend/eval/run_capture.py`: synthetic fixed-date evaluation.
+- Missing currency defaults to INR and missing date to today in Asia/Kolkata; both are displayed. Other unsupported date expressions require clarification.
+
+- Local eval on 2026-12-18: `qwen2.5:3b` digest `357c53fb659c`, Q4_K_M, 1.9 GB disk, 2.2 GB Ollama GPU allocation; six synthetic cases scored 37/37 field/status checks and 6/6 exact cases. Cold first request 4.70 s; warm requests 1.25–1.97 s. This small dataset does not establish general accuracy.

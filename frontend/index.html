@@ -11,6 +11,16 @@
       <header><h1>Expenses, in view.</h1></header>
       <div class="layout">
         <section class="card">
+          <h2>Capture expenses</h2>
+          <form id="capture-form">
+            <label>Describe your expenses<textarea name="text" required maxlength="10000"></textarea></label>
+            <button id="preview-button">Preview</button>
+          </form>
+          <div id="capture-preview"></div>
+          <p id="capture-message" role="status"></p>
+          <button id="capture-save" type="button" hidden>Confirm and save</button>
+        </section>
+        <section class="card">
           <h2 id="form-title">Add an expense</h2>
           <p>
             Dates are local to Asia/Kolkata. Amounts use the selected currency.
