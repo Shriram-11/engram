@@ -1,80 +1,52 @@
 # Codebase & Feature Map
 
-Quick lookup for **what is where** and **what was learned** so agents do not scan the whole repository on every task.
+Strictly **what is where** and **what was learned**. Read this before grepping or opening files.
 
 ## What Is Where
 
 ### Backend (`backend/src/engram/`)
 
-| Path | Owns | Key symbols / notes |
+| Path | Responsibility | Key symbols |
 |---|---|---|
-| `main.py` | App factory, lifespan, `/health`, static `/static` + `/` | `create_app(path=None)` and module-level `app = create_app()` |
-| `config.py` | Runtime config | `database_path()` reads `ENGRAM_DB_PATH` (default `data/engram.db`) |
-| `module/expenses.py` | Feature composition root | `register(app, database)` wires `ExpenseController(ExpenseService(database))` |
-| `controllers/expenses.py` | HTTP routes under `/api/expenses` | `ExpenseController`: `create`, `history`, `overall`, `monthly`, `get`, `update`, `delete` |
-| `controllers/errors.py` | Domain exception -> HTTP status mapping | `ExpenseValidationError` -> `422`, `ExpenseNotFoundError` -> `404` |
-| `services/expenses.py` | Business rules, transactions, stats, ORM->DTO mapping | `ExpenseService`; accepts `repository_factory` for injection |
-| `domain_model/models/expense.py` | SQLAlchemy 2.0 ORM table | `Base`, `Expense` (`expenses` table) |
-| `domain_model/dtos/expense.py` | API & stats Pydantic v2 DTOs | `ExpenseInput`, `ExpenseOutput`, `ExpenseHistory`, `ExpenseStats`, `MonthlyExpenseStats`, `CurrencyStats`, `MonthlyTotal` |
-| `domain_model/dtos/expense_query.py` | Internal service->repo DTOs | `ExpenseValues`, `ExpenseQuery` |
-| `domain_model/repositories/expense.py` | Async SQLAlchemy queries (`flush` only) | `ExpenseRepository`: `get`, `create`, `update`, `delete`, `history` |
-| `domain_model/expense_values.py` | Shared enums, money & timezone helpers | `LOCAL` (`Asia/Kolkata`), `Category`, `Currency`, `minor_units()`, `utc_text()` |
+| `main.py` | App factory, lifespan, `/health`, static `/` | `create_app()`, `app` |
+| `config.py` | DB path lookup (`ENGRAM_DB_PATH`) | `database_path()`, `DEFAULT_DB` |
+| `module/expenses.py` | Expense feature wiring | `register()` |
+| `controllers/expenses.py` | `/api/expenses` HTTP endpoints | `ExpenseController` |
+| `controllers/errors.py` | Domain error -> HTTP status mapping | `register_exception_handlers()` |
+| `services/expenses.py` | Expense rules, transactions, stats, DTO mapping | `ExpenseService` |
+| `domain_model/models/expense.py` | SQLAlchemy `expenses` table | `Base`, `Expense` |
+| `domain_model/dtos/expense.py` | Public API & stats DTOs | `ExpenseInput`, `ExpenseOutput`, `ExpenseHistory`, `ExpenseStats`, `MonthlyExpenseStats` |
+| `domain_model/dtos/expense_query.py` | Service -> repository DTOs | `ExpenseValues`, `ExpenseQuery` |
+| `domain_model/repositories/expense.py` | Async expense queries | `ExpenseRepository` |
+| `domain_model/expense_values.py` | Enums, minor units, timezone helpers | `LOCAL`, `Category`, `Currency`, `minor_units()`, `utc_text()` |
 | `domain_model/errors.py` | Domain exceptions | `ExpenseValidationError`, `ExpenseNotFoundError` |
-| `storage/database.py` | Async engine + session factory | `Database` (`sqlite+aiosqlite`, registers `casefold` UDF on connect) |
-| `storage/sqlite.py` | Sync connection, schema DDL, atomic migrations | `connect()`, `create_schema()`, `migrate()` (`PRAGMA user_version = 2`) |
+| `storage/database.py` | Async engine & session factory | `Database` |
+| `storage/sqlite.py` | Sync SQLite connect, DDL, migrations | `connect()`, `create_schema()`, `migrate()` |
 
-### Tests, Frontend & Runtime
+### Frontend, Tests & Packaging
 
-| Path | Owns | Notes |
+| Path | Responsibility | Notes |
 |---|---|---|
-| `backend/pyproject.toml` | Dependencies, build, Ruff lint config | Python `>=3.11`, Ruff rules `E4, E7, E9, F, I` |
-| `backend/tests/conftest.py` | Test DB isolation | Sets temp `ENGRAM_DB_PATH` at collection time and per test |
-| `backend/tests/test_health.py` | Health endpoint smoke test | `test_health` |
-| `backend/tests/test_expenses.py` | CRUD, filters, stats, migrations, layer boundaries | Uses `TestClient` + direct async `ExpenseService` checks |
-| `frontend/index.html` | Single-page UI markup | Expense form, filter form, history list, overall & monthly insights |
-| `frontend/app.js` | Vanilla ES module client & DOM rendering | Calls `/api/expenses` via `request()`; no build step |
-| `frontend/style.css` | Page layout & styling | Loaded from `/static/style.css` |
-| `Dockerfile`, `compose.yaml` | Container image & local deployment | Mounts `./data:/data`, `ENGRAM_DB_PATH=/data/engram.db`, configurable `PYTHON_VERSION` |
-
-## Request & Dependency Flow
-
-```text
-frontend/app.js (HTTP JSON)
-  -> controllers/expenses.py (FastAPI APIRouter, Pydantic validation)
-  -> services/expenses.py (business rules, async session/transaction, ORM -> DTO)
-  -> domain_model/repositories/expense.py (SQLAlchemy select/flush, returns ORM Expense)
-  -> storage/database.py -> SQLite (data/engram.db)
-```
-
-Future AI tools (Phase 3+) will invoke `ExpenseService` (and future services) through an in-process registry rather than duplicating logic or going through HTTP.
+| `frontend/index.html` | Single-page expense UI | Form (`#expense-form`), filters (`#filters`), list (`#list`), insights (`#overall`, `#monthly`) |
+| `frontend/app.js` | Browser API client & DOM updates | Calls `/api/expenses` via `request()` |
+| `frontend/style.css` | Layout & styles | Served at `/static/style.css` |
+| `backend/tests/conftest.py` | Per-collection & per-test DB isolation | Sets temp `ENGRAM_DB_PATH` |
+| `backend/tests/test_health.py` | `/health` check | `TestClient` |
+| `backend/tests/test_expenses.py` | CRUD, filters, stats, migrations, boundaries | `TestClient` + direct `ExpenseService` |
+| `backend/pyproject.toml` | Python deps & Ruff config | Python `>=3.11`, Ruff `E4, E7, E9, F, I` |
+| `Dockerfile`, `compose.yaml` | Container build & local deployment | `./data:/data`, configurable `PYTHON_VERSION` |
 
 ## Feature Map
 
-### Expenses (`/` and `/api/expenses`)
-- **Reach:** Start backend (`uv run --project backend uvicorn engram.main:app --host 127.0.0.1 --port 8000`) and open `http://127.0.0.1:8000/`.
-- **API endpoints:**
-  - `POST /api/expenses` (`201`) -> `ExpenseOutput`
-  - `GET /api/expenses` (`start`, `end`, `category`, `currency`, `name`, `min_amount`, `max_amount`, `order`) -> `ExpenseHistory`
-  - `GET /api/expenses/stats/overall` -> `ExpenseStats`
-  - `GET /api/expenses/stats/month/{month}` (`YYYY-MM`) -> `MonthlyExpenseStats`
-  - `GET /api/expenses/{identifier}`, `PUT /api/expenses/{identifier}`, `DELETE /api/expenses/{identifier}` (`204`)
-- **UI selectors (`frontend/index.html` / `frontend/app.js`):**
-  - Create/edit form: `#expense-form`, `#form-title`, `#save`, `#cancel`, `#form-message`
-  - Filters & list: `#filters`, `#clear`, `#summary`, `#list-message`, `#list`
-  - Insights: `#overall`, `#month`, `#monthly`
-- **Verify:** `uv run --locked --project backend pytest backend/tests -q`
+- **Expenses UI (`/`):** Served by `main.py:index()`. Key IDs: `#expense-form`, `#form-title`, `#save`, `#cancel`, `#form-message`, `#filters`, `#clear`, `#summary`, `#list-message`, `#list`, `#overall`, `#month`, `#monthly`.
+- **Expenses API (`/api/expenses`):** `POST /`, `GET /`, `GET /stats/overall`, `GET /stats/month/{month}`, `GET /{id}`, `PUT /{id}`, `DELETE /{id}`.
+- **Health (`/health`):** `GET /health` -> `{"status": "ok"}`.
 
-### Health (`/health`)
-- **Reach:** `GET /health` -> `200 {"status": "ok"}`.
-- **Verify:** Covered by `backend/tests/test_health.py`.
+## What Was Learned (Gotchas)
 
-## What Was Learned (Gotchas & Invariants)
-
-- **Import-time app creation:** `backend/src/engram/main.py` creates `app = create_app()` at import time. Because `conftest.py` sets `ENGRAM_DB_PATH` before collection and per test, do not bypass `database_path()` or cache `DEFAULT_DB` before test fixtures run.
-- **Dual `casefold` registration:** SQLite has no built-in Unicode `casefold`. Both `storage/database.py` (async `aiosqlite`) and `storage/sqlite.py` (sync `sqlite3`) register Python `str.casefold` as a deterministic 1-arg SQLite function. Keep both in sync if connection setup changes.
-- **Atomic schema migrations:** `storage/sqlite.py:migrate()` uses raw `sqlite3` with `BEGIN IMMEDIATE` and `PRAGMA user_version` (currently `2`), not Alembic. v1 -> v2 preserves IDs/descriptions, maps known category aliases, defaults unknown ones to `other`, and stores original category in `legacy_category`.
-- **Dates & timezones:** Date-only inputs represent midnight `Asia/Kolkata` (`tzdata` is required on Windows); `utc_text()` validates tz-awareness and stores UTC ISO-8601 ending in `Z`. In `frontend/app.js`, editing an expense without changing the local calendar date intentionally sends `originalDate` to preserve the exact UTC timestamp.
-- **Money & rounding:** Store integer minor units (`amount_minor`, `1..1000000000` major units, max 2 decimals). Compute averages and percentage deltas with `Decimal` + `ROUND_HALF_UP`. Never combine or convert between `INR`, `USD`, `EUR`, and `GBP`.
-- **Optional unset fields in stats:** `ExpenseController` sets `response_model_exclude_unset=True` on `/api/expenses`, `/stats/overall`, and `/stats/month/{month}` so overall stats omit monthly-only delta fields (`previous_total_minor`, `delta_minor`, `delta_percent`) unless set.
-- **Monthly empty-period semantics:** A selected month with zero expenses but non-zero spending in the immediately preceding calendar month reports `total_minor: 0` and `delta_percent: -100.0` for that currency.
-- **SQLite backup safety:** Never copy `data/engram.db` while the server or container is running; stop all processes first so journal/WAL files stay consistent.
+- **Import-time app init:** `main.py` instantiates `app = create_app()` on import; `conftest.py` sets `ENGRAM_DB_PATH` before collection and per test so tests never touch `data/engram.db`.
+- **Dual `casefold` UDF:** Both `storage/database.py` (`aiosqlite`) and `storage/sqlite.py` (`sqlite3`) register Python `str.casefold` on connect for Unicode substring filtering.
+- **Migration schema (`user_version = 2`):** `storage/sqlite.py` uses `BEGIN IMMEDIATE` + `PRAGMA user_version` (not Alembic). v1 -> v2 maps category aliases, defaults unknown ones to `other`, and preserves the original in `legacy_category`.
+- **Kolkata dates & edit preservation:** Date-only inputs mean midnight `Asia/Kolkata` (`tzdata` needed on Windows) stored as UTC `Z`. `frontend/app.js` resends `originalDate` when editing without changing the local day.
+- **Stats edge cases:** `response_model_exclude_unset=True` omits monthly delta keys from overall stats. A month with zero spend after a non-zero previous month returns `total_minor: 0` and `delta_percent: -100.0`.
+- **Live SQLite backup trap:** Stop all app/container processes before copying `data/` so journal/WAL files stay consistent.
