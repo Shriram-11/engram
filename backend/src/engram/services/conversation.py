@@ -3,7 +3,7 @@ import secrets
 import time
 from calendar import month_name, monthrange
 from collections.abc import Callable
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 from typing import Any
 
 from engram.domain_model.dtos.capture import CapturePreview
@@ -20,14 +20,15 @@ from engram.domain_model.errors import ConfirmationError, ToolDispatchError
 from engram.domain_model.expense_values import LOCAL
 from engram.services.capture import CaptureService
 from engram.services.expenses import ExpenseService
+from engram.services.natural_dates import DAY_PATTERN, HINT, MATCH, parse_day
 from engram.services.ollama import OllamaClient
 from engram.services.tools import ToolRegistry
 
 _DATE = r"\d{4}-\d{2}-\d{2}"
-_DAY = rf"(?:today|yesterday|{_DATE})"
+_DAY = DAY_PATTERN
 _DATE_ONLY_QUERY = re.compile(
     rf"\s*(?:(?:list|show) (?:all )?expenses|(?:total|sum) (?:all )?expenses|how much did i spend)"
-    rf"(?:\s+(?:on\s+)?{_DAY}|\s+from\s+{_DATE}\s+(?:to|through)\s+{_DATE})?[.!?]*\s*",
+    rf"(?:\s+(?:on\s+)?{_DAY}|\s+from\s+{_DAY}\s+(?:to|through)\s+{_DAY})?[.!?]*\s*",
     re.I,
 )
 _TEMPORAL_HINT = re.compile(
@@ -42,38 +43,29 @@ _TEMPORAL_HINT = re.compile(
 
 def _ground_read_dates(text: str, filters: dict, today: date) -> bool:
     """Resolve supported explicit days without trusting model date arithmetic."""
-    explicit = re.findall(rf"\b{_DATE}\b", text)
-    relative = re.findall(r"\b(?:today|yesterday)\b", text, re.I)
-    if not explicit and not relative:
-        if _TEMPORAL_HINT.search(text):
+    matches = list(MATCH.finditer(text))
+    if not matches:
+        if _TEMPORAL_HINT.search(text) or HINT.search(text):
             return False
         if re.search(r"\bon\b", text, re.I) and not filters.get("category"):
             return False
         filters.pop("start", None)
         filters.pop("end", None)
         return True
-    if explicit and relative or len(relative) > 1 or len(explicit) > 2:
+    if len(matches) > 2:
         return False
-    remainder = re.sub(rf"\bon\s+(?={_DAY}\b)", "", text, flags=re.I)
-    remainder = re.sub(
-        rf"\b{_DATE}\b|\b(?:today|yesterday)\b", "", remainder, flags=re.I
-    )
-    if len(explicit) == 2:
-        remainder = re.sub(r"\b(?:from|through)\b", "", remainder, flags=re.I)
-    if _TEMPORAL_HINT.search(remainder):
+    remainder = MATCH.sub("", text)
+    remainder = re.sub(r"\b(?:on|from|through)\b", "", remainder, flags=re.I)
+    if _TEMPORAL_HINT.search(remainder) or HINT.search(remainder):
         return False
     try:
-        if relative:
-            selected = today - timedelta(days=relative[0].lower() == "yesterday")
-            days = [selected, selected]
-        else:
-            days = [date.fromisoformat(value) for value in explicit]
-            if len(days) == 1:
-                days.append(days[0])
-            elif not re.search(
-                rf"\bfrom\s+{_DATE}\s+(?:to|through)\s+{_DATE}\b", text, re.I
-            ):
+        days = [parse_day(match.group(), today) for match in matches]
+        if len(days) == 1:
+            if re.search(r"\b(?:from|since|before|after|until|through)\b", text, re.I):
                 return False
+            days.append(days[0])
+        elif not re.search(rf"\bfrom\s+{_DAY}\s+(?:to|through)\s+{_DAY}\b", text, re.I):
+            return False
         if days[0] > days[1] or days[1] == date.max:
             return False
     except (ValueError, OverflowError):
@@ -330,7 +322,7 @@ class ConversationService:
             return {
                 "status": "clarification",
                 "tool": route.operation,
-                "message": "Please provide today, yesterday, an ISO date, or an ISO date range.",
+                "message": "Please provide a complete date, such as 15 December 2026, or a date range.",
             }
         if route.operation == "compare":
             occurrences = [

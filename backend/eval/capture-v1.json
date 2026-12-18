@@ -67,5 +67,18 @@
     "text": "I spent either 50 or 100 rupees on transport today",
     "status": "clarification",
     "records": []
+  },
+  {
+    "text": "100 rupees on 15th december 2026 for medicine",
+    "status": "ready",
+    "records": [
+      {
+        "name": "medicine",
+        "amount": "100",
+        "currency": "INR",
+        "category": "health",
+        "expense_date": "2026-12-15"
+      }
+    ]
   }
 ]

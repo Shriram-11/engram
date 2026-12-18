@@ -162,7 +162,7 @@ def test_conversation_api_creation_and_replay(tmp_path, monkeypatch):
     monkeypatch.setattr(OllamaClient, "generate", generate)
     with TestClient(create_app(tmp_path / "db")) as client:
         preview = client.post(
-            "/api/conversation", json={"text": "I spent 20 INR on lunch"}
+            "/api/conversation", json={"text": "I spent 20 INR on lunch on 2026-12-18"}
         )
         assert preview.status_code == 200
         assert preview.json()["status"] == "confirmation"
@@ -242,7 +242,7 @@ async def test_date_queries_do_not_broaden(tmp_path):
     for request in (
         "List expenses last Friday",
         "List expenses in 1999",
-        "List expenses 12/31/1999",
+        "List expenses 05/06/1999",
     ):
         assert (await service.converse(request))["status"] == "clarification"
     await db.close()
@@ -275,3 +275,77 @@ async def test_category_query_on_is_not_a_date(tmp_path):
     result = await service.converse("How much did I spend on groceries?")
     assert result["data"]["INR"]["total_minor"] == 1000
     await db.close()
+
+
+@pytest.mark.anyio
+async def test_natural_date_read_ranges(tmp_path):
+    from engram.domain_model.dtos.conversation import Filters, Route
+    from engram.domain_model.dtos.expense import ExpenseInput
+
+    class FakeModel:
+        async def generate(self, prompt, schema):
+            return (
+                Route(operation="list") if schema is Route else Filters(name="invented")
+            )
+
+    path = tmp_path / "db"
+    migrate(path)
+    db = Database(path)
+    expenses = ExpenseService(db)
+    for day in ("2026-12-14", "2026-12-15", "2026-12-16"):
+        await expenses.create(
+            ExpenseInput(name=day, amount="1", category="other", expense_date=day)
+        )
+    model = FakeModel()
+    service = ConversationService(
+        expenses, CaptureService(model), model, lambda: date(2026, 12, 18)
+    )
+    result = await service.converse("List expenses on 15th December 2026")
+    assert [row["name"] for row in result["data"]["expenses"]] == ["2026-12-15"]
+    result = await service.converse(
+        "List expenses from December 14, 2026 to 15 Dec 2026"
+    )
+    assert {row["name"] for row in result["data"]["expenses"]} == {
+        "2026-12-14",
+        "2026-12-15",
+    }
+    assert (await service.converse("List expenses from 15 December 2026"))[
+        "status"
+    ] == "clarification"
+    await db.close()
+
+
+def test_conversation_english_date_preview_no_write(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from engram.domain_model.dtos.capture import Extraction, ProposedExpense
+    from engram.domain_model.dtos.conversation import Route
+    from engram.main import create_app
+
+    async def generate(self, prompt, schema):
+        if schema is Route:
+            return Route(operation="create")
+        return Extraction(
+            records=[
+                ProposedExpense(
+                    name="medicine",
+                    amount="100",
+                    currency="INR",
+                    category="health",
+                    description="",
+                    date_expression=None,
+                )
+            ],
+            clarification=None,
+        )
+
+    monkeypatch.setattr(OllamaClient, "generate", generate)
+    with TestClient(create_app(tmp_path / "db")) as client:
+        response = client.post(
+            "/api/conversation",
+            json={"text": "100 rupees on 15th december 2026 for medicine"},
+        )
+        assert (
+            response.json()["arguments"]["records"][0]["expense_date"] == "2026-12-15"
+        )
+        assert client.get("/api/expenses").json()["expenses"] == []

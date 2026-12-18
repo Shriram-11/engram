@@ -1,5 +1,11 @@
 # Changelog
 
+## Phase 2–3 · Natural date usability fix
+
+- Conversational capture and read filters now recognize ordinary English dates, unambiguous slash dates, and explicit date ranges. Clarification uses a readable date example when the date is missing or ambiguous.
+- Independently verified the reported medicine request and equivalent numeric date against a disposable database. Both previewed INR 100 on 15 December 2026 and persisted the correct local date after confirmation. Ambiguous numeric dates left the database unchanged.
+- Locked tests passed 27 cases. Ruff lint and formatting passed, and local model evaluations scored 44/44 capture checks and 26/26 conversation checks.
+
 ## Phase 3 · Conversational expense operations
 
 - Added an in-process registry that validates tool arguments before dispatch and a two-stage Ollama router for expense lists, totals, comparisons, capture, corrections and deletion. Read results derive from the expense service and keep currencies separate. Browser and capture API writes share the validated create tool.

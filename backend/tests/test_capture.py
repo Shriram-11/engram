@@ -30,7 +30,7 @@ def row(**changes):
 async def test_preview_defaults_and_fixed_clock():
     result = await CaptureService(
         Fake([row(), row(name="bus", category="transport")]), lambda: date(2026, 12, 18)
-    ).preview("expenses")
+    ).preview("expenses yesterday")
     assert result.status == "ready"
     assert len(result.records) == 2
     assert result.records[0].expense_date == date(2026, 12, 17)
@@ -67,7 +67,9 @@ def test_capture_routes_preview_and_atomic_validation(tmp_path, monkeypatch):
 
     monkeypatch.setattr(OllamaClient, "generate", generate)
     with TestClient(create_app(tmp_path / "db")) as client:
-        preview = client.post("/api/capture/preview", json={"text": "spent 250"})
+        preview = client.post(
+            "/api/capture/preview", json={"text": "spent 250 yesterday"}
+        )
         assert preview.status_code == 200
         assert client.get("/api/expenses").json()["expenses"] == []
         record = preview.json()["records"][0]
@@ -149,3 +151,43 @@ async def test_ollama_malformed_and_unavailable(monkeypatch):
     monkeypatch.setattr(FakeClient, "post", fail)
     with pytest.raises(ModelUnavailableError):
         await OllamaClient().generate("test", Extraction)
+
+
+@pytest.mark.anyio
+async def test_english_dates_and_ambiguous_dates():
+    for text, expression, expected in [
+        (
+            "100 rupees on 15th december 2026 for medicine",
+            "15th december 2026",
+            "2026-12-15",
+        ),
+        ("12.50 USD for lunch December 15, 2026", "December 15, 2026", "2026-12-15"),
+        ("1000 rupees for groceries", "today", "2026-12-18"),
+        ("100 rupees on 15 Dec 2026", None, "2026-12-15"),
+        ("100 rupees on 15/12/2026", None, "2026-12-15"),
+        ("100 rupees on 15th of December 2026", None, "2026-12-15"),
+    ]:
+        result = await CaptureService(
+            Fake([row(date_expression=expression)]), lambda: date(2026, 12, 18)
+        ).preview(text)
+        assert result.status == "ready", (text, result)
+        assert result.records[0].expense_date.isoformat() == expected
+    for text, expression in [
+        ("100 on 05/06/2026", None),
+        ("100 on 31 February 2026", "31 February 2026"),
+        ("100 on 15 December", None),
+    ]:
+        result = await CaptureService(
+            Fake([row(date_expression=expression)]), lambda: date(2026, 12, 18)
+        ).preview(text)
+        assert result.status == "clarification"
+
+
+@pytest.mark.anyio
+async def test_batch_undated_record_requires_clarification():
+    result = await CaptureService(
+        Fake([row(date_expression=None), row(name="bus", date_expression=None)]),
+        lambda: date(2026, 12, 18),
+    ).preview("groceries and bus on 15 December 2026")
+    assert result.status == "clarification"
+    assert result.records == []
