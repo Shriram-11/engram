@@ -288,3 +288,32 @@ def test_service_accepts_repository_factory(tmp_path):
     asyncio.run(exercise())
     with sqlite3.connect(path) as db:
         assert db.execute("SELECT amount_minor FROM expenses").fetchone() == (1234,)
+
+
+def test_migration_failure_rolls_back_schema_and_data(tmp_path):
+    path = tmp_path / "failed-migration.db"
+    with sqlite3.connect(path) as db:
+        db.execute(
+            "CREATE TABLE expenses (id INTEGER PRIMARY KEY, amount_minor INTEGER NOT NULL, currency TEXT NOT NULL, category TEXT NOT NULL, description TEXT NOT NULL, expense_date TEXT NOT NULL)"
+        )
+        db.executemany(
+            "INSERT INTO expenses VALUES (?, ?, ?, ?, ?, ?)",
+            [
+                (1, 100, "INR", "food", "first", "2026-01-01"),
+                (2, 200, "INR", "food", "second", "invalid-date"),
+            ],
+        )
+        db.execute("PRAGMA user_version=1")
+    with pytest.raises(ValueError):
+        migrate(path)
+    with sqlite3.connect(path) as db:
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 1
+        assert db.execute(
+            "SELECT id, description FROM expenses ORDER BY id"
+        ).fetchall() == [(1, "first"), (2, "second")]
+        assert (
+            db.execute(
+                "SELECT name FROM sqlite_master WHERE name='expenses_v1'"
+            ).fetchone()
+            is None
+        )

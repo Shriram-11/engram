@@ -17,3 +17,8 @@ Established repository guidance, the layer-first architecture, and the milestone
 ## Phase 1 · complete
 
 - Milestones 1.1–1.4: local API, SQLite expense persistence, correction/deletion, filtered history and totals. Pytest passed, including reopening and failed-write checks. Milestone 1.5 adds the browser UI; Chrome verified invalid input, create, reload, edit, filter, and delete. Phase 1 complete.
+
+## Container baseline · D.1
+
+- Added a Compose deployment with a host-mounted data directory, a configurable Python base version, and documented backup, restore and upgrade steps. Added a migration rollback test covering a failure after a row has been copied.
+- Verification: pytest passed 10 tests (with the existing Starlette deprecation warning); Ruff lint and format checks passed. An isolated Docker Compose trial with Python 3.12 and an upgrade to 3.13.18 returned 200 for the frontend, static assets and health endpoint; a synthetic record survived restart and upgrade. Version 1 migration and failed migration rollback were verified in SQLite.

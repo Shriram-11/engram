@@ -93,3 +93,9 @@ See [Phase 0](phase-0.md) for the directory tree and setup details.
 ## Milestone closeout
 
 Record the behavior delivered, the verification results, learning takeaways, design decisions, and known limitations. For model-facing milestones also capture configuration, evaluation results, and measured resource usage. On completion of each phase, record what is ready for the next phase.
+
+## Local deployment · container baseline
+
+| Milestone | Outcome | Completion check |
+|---|---|---|
+| D.1 | Docker Compose installation with host-mounted SQLite data and configurable Python version | Rebuild and restart with the same data, exercise an upgrade using a backup, and verify failed migration rollback. |
