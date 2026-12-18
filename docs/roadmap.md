@@ -42,6 +42,10 @@ See [Phase 0](phase-0.md) for the directory tree and setup details.
 
 ## Phase 4 · Ideas, notes, and multiple modules
 
+**Agent architecture note (before 4.1):** Evaluate centralizing the conversational agent around a shared system prompt, registered tools with argument schemas, and conversation context for follow-up questions. Keep domain validation and write confirmation in application services. Use the existing expense evaluations to check the transition before adding more modules.
+
+Local reference: the earlier `../local-agent/app` project is an experimental implementation worth reviewing. Start with `chat.py` (`build_system_prompt`, `assemble_context_messages`, `stream_chat_response`). Its `memory.py` and `retrieval.py` may also provide ideas for later phases. Review the design and reuse only the parts that fit Engram's architecture.
+
 | Milestone | Outcome | Completion check |
 |---|---|---|
 | 4.1 | Ideas module | Capture an idea, edit its title, tags, category, and status, and retrieve it through the shared conversation entry point. |
