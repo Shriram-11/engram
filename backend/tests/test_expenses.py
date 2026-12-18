@@ -202,7 +202,7 @@ def test_migrate_v1(tmp_path):
         assert row["expense_date"] == "2025-12-31T18:30:00.000000Z"
         assert client.get("/api/expenses/8").json()["category"] == "dining"
     with sqlite3.connect(path) as db:
-        assert db.execute("PRAGMA user_version").fetchone()[0] == 2
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 3
 
 
 def test_service_rolls_back_after_flushed_write(tmp_path, monkeypatch):

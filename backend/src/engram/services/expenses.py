@@ -3,6 +3,7 @@ from datetime import date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Literal
 
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from engram.domain_model.dtos.expense import (
@@ -140,6 +141,30 @@ class ExpenseService:
                 item = await repository.create(self._values(data))
                 result.append(ExpenseOutput.model_validate(item))
             return result
+
+    async def mutate_if_unchanged(
+        self, before: ExpenseOutput, replacement: ExpenseInput | None
+    ) -> ExpenseOutput | bool | None:
+        async with self.database.sessions() as session:
+            await session.execute(text("BEGIN IMMEDIATE"))
+            try:
+                repository = self._repository_factory(session)
+                item = await repository.get(before.id)
+                if item is None or ExpenseOutput.model_validate(item) != before:
+                    await session.rollback()
+                    return None
+                if replacement is None:
+                    result = await repository.delete(before.id)
+                else:
+                    updated = await repository.update(
+                        before.id, self._values(replacement)
+                    )
+                    result = ExpenseOutput.model_validate(updated)
+                await session.commit()
+                return result
+            except BaseException:
+                await session.rollback()
+                raise
 
     async def get(self, identifier: int) -> ExpenseOutput | None:
         async with self.database.sessions() as session:

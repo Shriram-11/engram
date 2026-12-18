@@ -46,7 +46,7 @@ Strictly **what is where** and **what was learned**. Read this before grepping o
 
 - **Import-time app init:** `main.py` instantiates `app = create_app()` on import; `conftest.py` sets `ENGRAM_DB_PATH` before collection and per test so tests never touch `data/engram.db`.
 - **Dual `casefold` UDF:** Both `storage/database.py` (`aiosqlite`) and `storage/sqlite.py` (`sqlite3`) register Python `str.casefold` on connect for Unicode substring filtering.
-- **Migration schema (`user_version = 2`):** `storage/sqlite.py` uses `BEGIN IMMEDIATE` + `PRAGMA user_version` (not Alembic). v1 -> v2 maps category aliases, defaults unknown ones to `other`, and preserves the original in `legacy_category`.
+- **Migration schema (`user_version = 3`):** `storage/sqlite.py` uses `BEGIN IMMEDIATE` + `PRAGMA user_version` (not Alembic). v1 -> v2 maps category aliases, defaults unknown ones to `other`, and preserves the original in `legacy_category`.
 - **Kolkata dates & edit preservation:** Date-only inputs mean midnight `Asia/Kolkata` (`tzdata` needed on Windows) stored as UTC `Z`. `frontend/app.js` resends `originalDate` when editing without changing the local day.
 - **Stats edge cases:** `response_model_exclude_unset=True` omits monthly delta keys from overall stats. A month with zero spend after a non-zero previous month returns `total_minor: 0` and `delta_percent: -100.0`.
 - **Live SQLite backup trap:** Stop all app/container processes before copying `data/` so journal/WAL files stay consistent.
@@ -60,3 +60,12 @@ Strictly **what is where** and **what was learned**. Read this before grepping o
 - Missing currency defaults to INR and missing date to today in Asia/Kolkata; both are displayed. Other unsupported date expressions require clarification.
 
 - Local eval on 2026-12-18: `qwen2.5:3b` digest `357c53fb659c`, Q4_K_M, 1.9 GB disk, 2.2 GB Ollama GPU allocation; six synthetic cases scored 37/37 field/status checks and 6/6 exact cases. Cold first request 4.70 s; warm requests 1.25–1.97 s. This small dataset does not establish general accuracy.
+
+
+## Conversation
+
+- `services/tools.py`: allowlisted typed dispatcher; create shares `ExpenseService.create_many` with capture save.
+- `services/conversation.py`, `domain_model/dtos/conversation.py`, `controllers/conversation.py`: model intent/argument selection, deterministic expense tools, `/api/conversation` and `/api/conversation/confirm`.
+- Confirmation tokens are in-process, bounded, single-use and expire after five minutes. Edits/deletes compare the full preview snapshot and mutate under SQLite `BEGIN IMMEDIATE`. Migration v3 preserves rows and uses AUTOINCREMENT to prevent ID reuse.
+- List and total tools resolve today, yesterday, any supported ISO day, and ordered inclusive ISO ranges deterministically. Unsupported temporal phrases prompt clarification; date filtering must never silently broaden an explicitly dated query.
+- `backend/eval/conversation-v1.json` / `run_conversation.py`: disposable seeded fixed-clock model evaluation. Qwen 2.5 3B Q4_K_M local run: 26/26 checks and 8/8 exact synthetic cases, warm 0.58–1.88 seconds; this small dataset does not establish general reliability.

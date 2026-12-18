@@ -1,5 +1,12 @@
 # Changelog
 
+## Phase 3 · Conversational expense operations
+
+- Added an in-process registry that validates tool arguments before dispatch and a two-stage Ollama router for expense lists, totals, comparisons, capture, corrections and deletion. Read results derive from the expense service and keep currencies separate. Browser and capture API writes share the validated create tool.
+- Create, correction and deletion through conversation require explicit confirmation. Single-use tokens expire after five minutes; record mutations check the preview snapshot within a SQLite write transaction. Schema version 3 preserves existing expenses and prevents ID reuse.
+- Independent verification found a date-filter edge case for ISO dates outside the 2000s. Explicit dates, inclusive ISO ranges, today and yesterday are now resolved deterministically, and unsupported temporal phrases request clarification. The locked suite passed 23 tests and Ruff lint and formatting. The local Qwen 2.5 3B evaluation passed 26/26 checks and 8/8 exact synthetic cases after splitting intent classification from argument extraction. Unsupported or uncertain requests may require clarification; these cases measure a limited baseline.
+- Independent headless Chrome verification covered manual create, edit, filter and delete, natural-language batch preview and save, totals, comparisons, cancellation, stale-record rejection and replay rejection. A separate v2-to-v3 upgrade preserved the full synthetic row and allocated a new ID after deletion. The existing Starlette TestClient deprecation warning remains.
+
 ## Phase 2 · Natural-language expense capture
 
 - Added structured Ollama extraction with configurable local model and endpoint, validation against the expense domain, fixed-clock relative dates, and clarification for unresolved fields. The browser previews one or multiple expenses for review before saving through one atomic expense-service transaction.

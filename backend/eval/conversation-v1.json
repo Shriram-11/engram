@@ -1,0 +1,68 @@
+[
+  {
+    "text": "List expenses",
+    "tool": "list",
+    "expected": {
+      "status": "completed",
+      "data.expenses.length": 3
+    }
+  },
+  {
+    "text": "How much did I spend in INR?",
+    "tool": "total",
+    "expected": {
+      "status": "completed",
+      "data.INR.total_minor": 2000
+    }
+  },
+  {
+    "text": "Compare spending in November 2026 and December 2026",
+    "tool": "compare",
+    "expected": {
+      "status": "completed",
+      "data.INR.delta_minor": 0,
+      "data.USD.delta_minor": 1000
+    }
+  },
+  {
+    "text": "Spent 250 INR on groceries yesterday",
+    "tool": "create",
+    "expected": {
+      "status": "confirmation",
+      "arguments.records.0.amount": "250",
+      "arguments.records.0.expense_date": "2026-12-17"
+    }
+  },
+  {
+    "text": "Change expense 1 amount to 25 INR",
+    "tool": "edit",
+    "expected": {
+      "status": "confirmation",
+      "before.id": 1,
+      "after.amount": "25.00"
+    }
+  },
+  {
+    "text": "Delete expense 1",
+    "tool": "delete",
+    "expected": {
+      "status": "confirmation",
+      "before.id": 1
+    }
+  },
+  {
+    "text": "Delete the expense named bus",
+    "tool": "delete",
+    "expected": {
+      "status": "clarification",
+      "candidates.length": 3
+    }
+  },
+  {
+    "text": "Write me a poem",
+    "tool": "unsupported",
+    "expected": {
+      "status": "clarification"
+    }
+  }
+]

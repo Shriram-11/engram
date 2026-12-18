@@ -190,3 +190,7 @@ select {
   line-height: 1.7;
   margin: 16px 0 24px;
 }
+
+.conversation { margin-bottom: 1rem; }
+textarea { font: inherit; width: 100%; min-height: 5rem; }
+.conversation pre { white-space: pre-wrap; overflow-wrap: anywhere; }

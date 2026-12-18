@@ -2,10 +2,12 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from engram.domain_model.errors import (
+    ConfirmationError,
     ExpenseNotFoundError,
     ExpenseValidationError,
     ModelOutputError,
     ModelUnavailableError,
+    ToolDispatchError,
 )
 
 
@@ -33,3 +35,15 @@ def register_exception_handlers(app: FastAPI) -> None:
         request: Request, error: ModelOutputError
     ) -> JSONResponse:
         return JSONResponse(status_code=502, content={"detail": str(error)})
+
+    @app.exception_handler(ToolDispatchError)
+    async def handle_tool_error(
+        request: Request, error: ToolDispatchError
+    ) -> JSONResponse:
+        return JSONResponse(status_code=422, content={"detail": str(error)})
+
+    @app.exception_handler(ConfirmationError)
+    async def handle_confirmation_error(
+        request: Request, error: ConfirmationError
+    ) -> JSONResponse:
+        return JSONResponse(status_code=409, content={"detail": str(error)})

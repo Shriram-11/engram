@@ -29,7 +29,7 @@ def create_schema(db):
     categories = ",".join("'" + c.value + "'" for c in Category)
     currencies = ",".join("'" + c.value + "'" for c in Currency)
     db.execute(
-        f"""CREATE TABLE expenses (id INTEGER PRIMARY KEY, name TEXT NOT NULL CHECK(length(trim(name)) > 0), amount_minor INTEGER NOT NULL CHECK(amount_minor > 0), currency TEXT NOT NULL CHECK(currency IN ({currencies})), category TEXT NOT NULL CHECK(category IN ({categories})), description TEXT NOT NULL, expense_date TEXT NOT NULL, legacy_category TEXT)"""
+        f"""CREATE TABLE expenses (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL CHECK(length(trim(name)) > 0), amount_minor INTEGER NOT NULL CHECK(amount_minor > 0), currency TEXT NOT NULL CHECK(currency IN ({currencies})), category TEXT NOT NULL CHECK(category IN ({categories})), description TEXT NOT NULL, expense_date TEXT NOT NULL, legacy_category TEXT)"""
     )
 
 
@@ -76,6 +76,11 @@ def migrate(path: Path) -> None:
                     ),
                 )
             db.execute("DROP TABLE expenses_v1")
-        elif version != 2:
+        elif version == 2:
+            db.execute("ALTER TABLE expenses RENAME TO expenses_v2")
+            create_schema(db)
+            db.execute("INSERT INTO expenses SELECT * FROM expenses_v2")
+            db.execute("DROP TABLE expenses_v2")
+        elif version != 3:
             raise RuntimeError(f"Unsupported database version: {version}")
-        db.execute("PRAGMA user_version = 2")
+        db.execute("PRAGMA user_version = 3")

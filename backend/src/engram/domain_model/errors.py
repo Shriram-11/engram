@@ -12,3 +12,11 @@ class ModelUnavailableError(Exception):
 
 class ModelOutputError(Exception):
     pass
+
+
+class ToolDispatchError(Exception):
+    pass
+
+
+class ConfirmationError(Exception):
+    pass

@@ -9,17 +9,18 @@
   <body>
     <main>
       <header><h1>Expenses, in view.</h1></header>
-      <div class="layout">
-        <section class="card">
-          <h2>Capture expenses</h2>
+      <section class="card conversation">
+          <h2>Ask about expenses</h2>
           <form id="capture-form">
-            <label>Describe your expenses<textarea name="text" required maxlength="10000"></textarea></label>
-            <button id="preview-button">Preview</button>
+            <label>Ask a question or describe an expense<textarea name="text" required maxlength="10000"></textarea></label>
+            <button id="preview-button">Send</button>
           </form>
           <div id="capture-preview"></div>
           <p id="capture-message" role="status"></p>
-          <button id="capture-save" type="button" hidden>Confirm and save</button>
-        </section>
+          <button id="capture-save" type="button" hidden>Confirm</button>
+          <button id="capture-cancel" type="button" class="secondary" hidden>Cancel</button>
+      </section>
+      <div class="layout">
         <section class="card">
           <h2 id="form-title">Add an expense</h2>
           <p>

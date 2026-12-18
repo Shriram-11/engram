@@ -3,13 +3,13 @@ from fastapi import APIRouter
 from engram.domain_model.dtos.capture import CapturePreview, CaptureRequest, SaveRequest
 from engram.domain_model.dtos.expense import ExpenseOutput
 from engram.services.capture import CaptureService
-from engram.services.expenses import ExpenseService
+from engram.services.tools import ToolRegistry
 
 
 class CaptureController:
-    def __init__(self, capture: CaptureService, expenses: ExpenseService) -> None:
+    def __init__(self, capture: CaptureService, registry: ToolRegistry) -> None:
         self.capture = capture
-        self.expenses = expenses
+        self.registry = registry
         self.router = APIRouter(prefix="/api/capture")
         self.router.add_api_route(
             "/preview", self.preview, methods=["POST"], response_model=CapturePreview
@@ -26,4 +26,4 @@ class CaptureController:
         return await self.capture.preview(data.text)
 
     async def save(self, data: SaveRequest) -> list[ExpenseOutput]:
-        return await self.expenses.create_many(data.records)
+        return await self.registry.dispatch("create", data.model_dump(mode="json"))

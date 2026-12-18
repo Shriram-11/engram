@@ -229,67 +229,115 @@ refresh();
 const captureForm = document.querySelector("#capture-form");
 const captureButton = document.querySelector("#preview-button");
 const captureSave = document.querySelector("#capture-save");
+const captureCancel = document.querySelector("#capture-cancel");
 const captureMessage = document.querySelector("#capture-message");
 const capturePreview = document.querySelector("#capture-preview");
-let captureRecords = null;
+let pendingToken = null;
+function captureRow(row) {
+  const date = !row.expense_date ? "" : /^\d{4}-\d{2}-\d{2}$/.test(row.expense_date) ? row.expense_date : new Date(row.expense_date).toLocaleString("en-IN", {timeZone: "Asia/Kolkata"});
+  const amount = row.amount_minor === undefined ? `${row.currency} ${row.amount}` : money(row.amount_minor, row.currency);
+  return `${row.id ? "#" + row.id + " · " : ""}${row.name} · ${amount} · ${row.category} · ${date} · Note: ${row.description || "(none)"}`;
+}
+function renderConversation(result) {
+  const line = (text) => {
+    const paragraph = document.createElement("p");
+    paragraph.textContent = text;
+    capturePreview.append(paragraph);
+  };
+  if (result.arguments && result.tool !== "create") {
+    const filters = Object.entries(result.arguments).filter(([, value]) => value !== null && typeof value !== "object");
+    if (filters.length) line("Selected: " + filters.map(([key, value]) => `${key.replaceAll("_", " ")}: ${value}`).join(" · "));
+  }
+  if (result.status === "confirmation") {
+    if (result.tool === "create") {
+      for (const row of result.arguments.records) line(captureRow(row));
+      for (const note of result.defaults || []) line(note);
+    } else {
+      line("Before: " + captureRow(result.before));
+      if (result.after) line("After: " + captureRow(result.after));
+      else line("This record will be deleted.");
+    }
+  } else if (result.candidates) {
+    for (const row of result.candidates) line(captureRow(row));
+  } else if (result.tool === "list" && result.data) {
+    if (!result.data.expenses.length) line("No expenses found.");
+    for (const row of result.data.expenses) line(captureRow(row));
+  } else if (result.tool === "total" && result.data) {
+    const totals = Object.entries(result.data);
+    if (!totals.length) line("No expenses found.");
+    for (const [currency, group] of totals) line(`${currency}: ${money(group.total_minor, currency)} · ${group.count} expenses`);
+  } else if (result.tool === "compare" && result.data) {
+    const groups = Object.entries(result.data);
+    if (!groups.length) line("No expenses in either month.");
+    for (const [currency, group] of groups) line(`${currency}: ${result.arguments.first_month} ${money(group.first_minor, currency)} · ${result.arguments.second_month} ${money(group.second_minor, currency)} · change ${money(group.delta_minor, currency)}`);
+  }
+}
 function captureBusy(busy) {
   captureButton.disabled = busy;
   captureSave.disabled = busy;
+  captureCancel.disabled = busy;
   captureForm.elements.text.disabled = busy;
 }
-captureForm.elements.text.oninput = () => {
-  captureRecords = null;
+function clearConversation() {
+  pendingToken = null;
   captureSave.hidden = true;
+  captureCancel.hidden = true;
   capturePreview.replaceChildren();
+  captureMessage.textContent = "";
+}
+captureForm.elements.text.oninput = () => {
+  const token = pendingToken;
+  clearConversation();
+  if (token) request("/conversation/confirm", {method: "POST", body: JSON.stringify({token, cancel: true})}).catch(() => {});
 };
 captureForm.onsubmit = async (event) => {
   event.preventDefault();
   if (captureButton.disabled) return;
   const text = captureForm.elements.text.value;
   captureBusy(true);
-  captureSave.hidden = true;
-  captureRecords = null;
-  captureMessage.textContent = "";
-  capturePreview.replaceChildren();
+  clearConversation();
   try {
-    const result = await request("/capture/preview", {
-      method: "POST",
-      body: JSON.stringify({text}),
-    });
-    if (result.status === "clarification") {
-      captureMessage.textContent = result.clarification;
-      return;
+    const result = await request("/conversation", {method: "POST", body: JSON.stringify({text})});
+    captureMessage.textContent = result.message || (result.status === "confirmation" ? "Review and confirm this operation." : "Result");
+    renderConversation(result);
+    if (result.token) {
+      pendingToken = result.token;
+      captureSave.hidden = false;
+      captureCancel.hidden = false;
     }
-    captureRecords = result.records;
-    for (const record of result.records) {
-      const paragraph = document.createElement("p");
-      paragraph.textContent = `Name: ${record.name} · Amount: ${record.amount} ${record.currency} · Category: ${record.category} · Date: ${record.expense_date} · Note: ${record.description || "(none)"}`;
-      capturePreview.append(paragraph);
-    }
-    captureMessage.textContent = result.defaults.join("; ");
-    captureSave.hidden = false;
   } catch (error) {
     captureMessage.textContent = error.message;
   } finally {
     captureBusy(false);
   }
 };
-captureSave.onclick = async () => {
-  if (!captureRecords || captureSave.disabled) return;
+async function confirmConversation(cancel) {
+  if (!pendingToken || captureSave.disabled) return;
   captureBusy(true);
   try {
-    await request("/capture/save", {
-      method: "POST",
-      body: JSON.stringify({records: captureRecords}),
-    });
-    captureRecords = null;
-    captureSave.hidden = true;
-    capturePreview.replaceChildren();
-    captureMessage.textContent = "Expenses saved.";
-    await refresh();
+    const result = await request("/conversation/confirm", {method: "POST", body: JSON.stringify({token: pendingToken, cancel})});
+    clearConversation();
+    captureMessage.textContent = cancel ? "Cancelled." : "Completed.";
+    if (!cancel) {
+      if (Array.isArray(result.data)) {
+        for (const row of result.data) {
+          const paragraph = document.createElement("p");
+          paragraph.textContent = "Saved: " + captureRow(row);
+          capturePreview.append(paragraph);
+        }
+      } else {
+        const paragraph = document.createElement("p");
+        paragraph.textContent = result.data.deleted_id ? `Deleted expense #${result.data.deleted_id}.` : "Updated: " + captureRow(result.data);
+        capturePreview.append(paragraph);
+      }
+      await refresh();
+    }
   } catch (error) {
+    clearConversation();
     captureMessage.textContent = error.message;
   } finally {
     captureBusy(false);
   }
-};
+}
+captureSave.onclick = () => confirmConversation(false);
+captureCancel.onclick = () => confirmConversation(true);
