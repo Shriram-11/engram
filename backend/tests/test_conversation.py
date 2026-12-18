@@ -349,3 +349,48 @@ def test_conversation_english_date_preview_no_write(tmp_path, monkeypatch):
             response.json()["arguments"]["records"][0]["expense_date"] == "2026-12-15"
         )
         assert client.get("/api/expenses").json()["expenses"] == []
+
+
+@pytest.mark.anyio
+async def test_informal_dated_read_is_scoped_and_read_only(tmp_path):
+    from engram.domain_model.dtos.conversation import Route
+    from engram.domain_model.dtos.expense import ExpenseInput
+
+    class FakeModel:
+        async def generate(self, prompt, schema):
+            assert schema is Route
+            return Route(operation="clarify")
+
+    path = tmp_path / "db"
+    migrate(path)
+    db = Database(path)
+    expenses = ExpenseService(db)
+    for name, day in [("medicine", "2026-12-18"), ("bus", "2026-12-17")]:
+        await expenses.create(
+            ExpenseInput(name=name, amount="10", category="other", expense_date=day)
+        )
+    model = FakeModel()
+    service = ConversationService(
+        expenses, CaptureService(model), model, lambda: date(2026, 12, 18)
+    )
+    for text in (
+        "what did i spent on , on 18th december",
+        "What did I spend on 18 December?",
+        "What did I buy on 18th December?",
+    ):
+        result = await service.converse(text)
+        assert result["tool"] == "list"
+        assert (
+            result["arguments"]["start"] == result["arguments"]["end"] == "2026-12-18"
+        )
+        assert [row["name"] for row in result["data"]["expenses"]] == ["medicine"]
+    result = await service.converse("How much did I spend on 18 December?")
+    assert result["tool"] == "total"
+    assert result["data"]["INR"]["total_minor"] == 1000
+    for text in (
+        "what did I spend on 18 December and delete expense 1",
+        "write a poem about 18 December",
+    ):
+        assert (await service.converse(text))["status"] == "clarification"
+    assert len((await expenses.history()).expenses) == 2
+    await db.close()

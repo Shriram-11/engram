@@ -41,6 +41,21 @@ _TEMPORAL_HINT = re.compile(
 )
 
 
+_PLAIN_DATED_READ = re.compile(
+    rf"(?P<question>what did i (?:spend|spent) on|what (?:expenses|did i (?:buy|purchase))|how much did i (?:spend|spent))\s+(?:on\s+)*{_DAY}",
+    re.I,
+)
+
+
+def _plain_dated_read(text: str) -> str | None:
+    normalized = re.sub(r"[,?!]+", " ", text)
+    normalized = " ".join(normalized.split())
+    match = _PLAIN_DATED_READ.fullmatch(normalized)
+    if not match:
+        return None
+    return "total" if match.group("question").lower().startswith("how much") else "list"
+
+
 def _ground_read_dates(text: str, filters: dict, today: date) -> bool:
     """Resolve supported explicit days without trusting model date arithmetic."""
     matches = list(MATCH.finditer(text))
@@ -238,11 +253,16 @@ class ConversationService:
             "Choose list for showing records, total for spending totals, compare for two periods, "
             "create for recording new expenses, edit for changing a record, delete for removing one. "
             "Choose unsupported for unrelated tasks and clarify for unclear or mixed operations. "
-            "Examples: 'show expenses' => list; 'how much did I spend' => total; "
-            "'delete expense 1' => delete; 'write a poem' => unsupported. Request: "
+            "Examples: 'what did I spend on yesterday' => list; 'what did I spent on' => list; 'how much did I spend' => total; "
+            "'spent 250 INR on groceries yesterday' => create; 'delete expense 1' => delete; 'write a poem' => unsupported. Request: "
             + text
         )
-        route = await self.model.generate(prompt, Route)
+        direct_read = _plain_dated_read(text)
+        route = (
+            Route(operation=direct_read)
+            if direct_read
+            else await self.model.generate(prompt, Route)
+        )
         if route.operation in {"clarify", "unsupported"}:
             return {
                 "status": "clarification",
@@ -250,7 +270,7 @@ class ConversationService:
                 "message": route.clarification or "Please clarify your request.",
             }
         arguments = {}
-        if route.operation != "create":
+        if route.operation != "create" and not direct_read:
             schemas = {
                 "list": Filters,
                 "total": Filters,

@@ -64,5 +64,15 @@
     "expected": {
       "status": "clarification"
     }
+  },
+  {
+    "text": "what did i spent on , on 18th december",
+    "tool": "list",
+    "expected": {
+      "status": "completed",
+      "arguments.start": "2026-12-18",
+      "arguments.end": "2026-12-18",
+      "data.expenses.length": 0
+    }
   }
 ]

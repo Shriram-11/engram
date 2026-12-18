@@ -57,7 +57,7 @@ Strictly **what is where** and **what was learned**. Read this before grepping o
 - `services/ollama.py`: lazy structured Ollama requests; URL and model come from `ENGRAM_OLLAMA_URL` and `ENGRAM_OLLAMA_MODEL`.
 - `services/capture.py`, `domain_model/dtos/capture.py`, `controllers/capture.py`: extraction, preview DTOs, and `/api/capture/preview` / `/api/capture/save`. Preview never writes; save validates all records before one transaction.
 - `backend/eval/capture-v1.json` and `backend/eval/run_capture.py`: synthetic fixed-date evaluation.
-- Missing currency defaults to INR and missing date to today in Asia/Kolkata; both are displayed. The shared `services/natural_dates.py` parser resolves English dates with a year, ISO dates, unambiguous slash dates, today and yesterday; unsupported or ambiguous dates require clarification.
+- Missing currency defaults to INR and missing date to today in Asia/Kolkata. Both are displayed. The shared `services/natural_dates.py` parser resolves English dates, ISO dates, unambiguous slash dates, today and yesterday. An omitted year defaults to the current year, and future, unsupported or ambiguous dates require clarification.
 
 - Local eval on 2026-12-18: `qwen2.5:3b` digest `357c53fb659c`, Q4_K_M, 1.9 GB disk, 2.2 GB Ollama GPU allocation; six synthetic cases scored 37/37 field/status checks and 6/6 exact cases. Cold first request 4.70 s; warm requests 1.25–1.97 s. This small dataset does not establish general accuracy.
 
@@ -68,4 +68,5 @@ Strictly **what is where** and **what was learned**. Read this before grepping o
 - `services/conversation.py`, `domain_model/dtos/conversation.py`, `controllers/conversation.py`: model intent/argument selection, deterministic expense tools, `/api/conversation` and `/api/conversation/confirm`.
 - Confirmation tokens are in-process, bounded, single-use and expire after five minutes. Edits/deletes compare the full preview snapshot and mutate under SQLite `BEGIN IMMEDIATE`. Migration v3 preserves rows and uses AUTOINCREMENT to prevent ID reuse.
 - List and total tools share the natural-date parser with capture and resolve inclusive ranges deterministically. Unsupported temporal phrases prompt clarification. Date filtering must never silently broaden an explicitly dated query.
+- Unambiguous dated expense-history questions can use the read-only dispatcher directly. Other requests go through the model intent and argument schemas. A fixed-date regression covers informal wording and punctuation in a request for expenses on 18 December.
 - `backend/eval/conversation-v1.json` / `run_conversation.py`: disposable seeded fixed-clock model evaluation. Qwen 2.5 3B Q4_K_M local run: 26/26 checks and 8/8 exact synthetic cases, warm 0.58–1.88 seconds; this small dataset does not establish general reliability.

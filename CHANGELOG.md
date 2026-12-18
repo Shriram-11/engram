@@ -1,5 +1,10 @@
 # Changelog
 
+## Phase 3 · Informal expense-history requests
+
+- Recognize clear dated spending questions, including "what did i spent on , on 18th december", as read-only list or total operations. The date parser and its current-year rule remain intact.
+- Independent verification passed 28 tests and Ruff checks. A seeded check returned only the requested date without writing records. The conversational model evaluation improved from 7/9 to 8/9 exact cases on the expanded dataset. The remaining create case and two capture cases also failed on the unchanged baseline.
+
 ## Phase 2–3 · Natural date usability fix
 
 - Conversational capture and read filters now recognize ordinary English dates, unambiguous slash dates, and explicit date ranges. Clarification uses a readable date example when the date is missing or ambiguous.
