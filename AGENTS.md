@@ -2,7 +2,8 @@
 
 ## Working on a milestone
 
-- Read the README, the active milestone in `docs/roadmap.md`, and the dependency rules in `docs/phase-0.md` before changing code.
+- Use progressive disclosure via [docs/README.md](docs/README.md): read [docs/codebase-map.md](docs/codebase-map.md) to locate files and learned gotchas instead of scanning the repo, [docs/coding-standards.md](docs/coding-standards.md) when writing or reviewing code, and the active milestone in [docs/roadmap.md](docs/roadmap.md) plus [docs/phase-0.md](docs/phase-0.md) before changing code.
+- Keep `docs/` lean (only *what is where* and *what was learned*); update [docs/codebase-map.md](docs/codebase-map.md) when adding files, routes, or durable gotchas, and turn repeated mistakes into tests or Ruff rules rather than prose.
 - Keep changes within the milestone being worked on. If a new dependency or shared abstraction is needed, describe the concrete use case and how to verify it.
 - The primary chat and maintainer plan phases and coordinate; GPT Terra handles implementation and repository edits; GPT Luna or a similar smaller model runs tests and routine verification and reports evidence. Preserve the learning intent by explaining decisions and verification.
 - When finishing a milestone, report the observed verification results and any open items.

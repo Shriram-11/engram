@@ -2,6 +2,9 @@
 
 Build a local-first assistant that captures and retrieves personal information through conversation. Start with deterministic expense tracking, then add local language models, ideas and notes, semantic retrieval, memory, and bounded workflows.
 
+- [Docs index](docs/README.md) routes coding agents by task (progressive disclosure) without loading all docs upfront.
+- [Codebase & feature map](docs/codebase-map.md) records what lives where, UI/API entry points, and learned invariants.
+- [Coding standards](docs/coding-standards.md) documents stack conventions and mechanical verification checks.
 - [Phase 0 and architecture](docs/phase-0.md) describes the repository layout, dependency rules, and setup checkpoints.
 - [Development roadmap](docs/roadmap.md) breaks the product into independently verifiable milestones.
 - [AGENTS.md](AGENTS.md) defines how coding assistants should work in this repository.
