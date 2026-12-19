@@ -1,15 +1,26 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import {
     api,
     type Dashboard,
     type Expense,
     type Filters,
+    type Insights,
   } from "../../lib/api/client";
   import { date } from "../../lib/format";
   import DashboardOverview from "./components/DashboardOverview.svelte";
   import ExpenseFilters from "./components/ExpenseFilters.svelte";
   import ExpenseTable from "./components/ExpenseTable.svelte";
+  import InsightsPanel from "./components/InsightsPanel.svelte";
+  let {
+    revision,
+    onEdit,
+    onDelete,
+  }: {
+    revision: number;
+    onEdit: (expense: Expense) => void;
+    onDelete: (expense: Expense) => void;
+  } = $props();
   let filters: Filters = $state({ period: "this_week" }),
     search = $state("");
   let order: "asc" | "desc" = $state("desc");
@@ -22,9 +33,31 @@
     loadingMore = $state(false);
   let dashboardError = $state(""),
     historyError = $state("");
+  let insights: Insights | null = $state(null);
+  let insightsLoading = $state(true),
+    insightsError = $state("");
+  let insightsRequest: AbortController | undefined;
   let dashboardRequest: AbortController | undefined,
     historyRequest: AbortController | undefined;
   let debounce: ReturnType<typeof setTimeout> | undefined;
+  async function loadInsights() {
+    insightsRequest?.abort();
+    const request = new AbortController();
+    insightsRequest = request;
+    insightsLoading = true;
+    insightsError = "";
+    try {
+      const result = await api.insights(filters, request.signal);
+      if (insightsRequest === request && !request.signal.aborted)
+        insights = result;
+    } catch (error) {
+      if (insightsRequest === request && !request.signal.aborted)
+        insightsError =
+          error instanceof Error ? error.message : "Could not load insights";
+    } finally {
+      if (insightsRequest === request) insightsLoading = false;
+    }
+  }
   async function loadDashboard() {
     dashboardRequest?.abort();
     const request = new AbortController();
@@ -86,6 +119,7 @@
     cursor = null;
     void loadDashboard();
     void loadHistory();
+    void loadInsights();
   }
   function reset() {
     clearTimeout(debounce);
@@ -113,13 +147,21 @@
       category: filters.category === category ? undefined : category,
     });
   }
+  $effect(() => {
+    revision;
+    untrack(() => {
+      cursor = null;
+      void loadDashboard();
+      void loadHistory();
+      void loadInsights();
+    });
+  });
   onMount(() => {
-    void loadDashboard();
-    void loadHistory();
     return () => {
       clearTimeout(debounce);
       dashboardRequest?.abort();
       historyRequest?.abort();
+      insightsRequest?.abort();
     };
   });
 </script>
@@ -142,22 +184,44 @@
   onRetry={loadDashboard}
   onCategorySelect={selectCategory}
 />
-<ExpenseTable
-  {expenses}
-  {totalCount}
-  {search}
-  {order}
-  loading={historyLoading}
-  {loadingMore}
-  hasMore={cursor !== null}
-  error={historyError}
-  onSearchChange={changeSearch}
-  onOrderChange={changeOrder}
-  onLoadMore={() => loadHistory(true)}
-  onRetry={() => loadHistory()}
-/>
+<div class="details">
+  <ExpenseTable
+    {expenses}
+    {totalCount}
+    {search}
+    {order}
+    loading={historyLoading}
+    {loadingMore}
+    hasMore={cursor !== null}
+    error={historyError}
+    onSearchChange={changeSearch}
+    onOrderChange={changeOrder}
+    onLoadMore={() => loadHistory(true)}
+    onRetry={() => loadHistory()}
+    {onEdit}
+    {onDelete}
+  />
+  <InsightsPanel
+    {insights}
+    loading={insightsLoading}
+    error={insightsError}
+    onRetry={loadInsights}
+  />
+</div>
 
 <style>
+  .details {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 300px;
+    gap: 16px;
+    margin-top: 16px;
+    align-items: start;
+  }
+  @media (max-width: 900px) {
+    .details {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
   .overview-heading {
     display: flex;
     align-items: center;

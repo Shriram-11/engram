@@ -9,10 +9,14 @@ export const date = (value: string) =>
     month: "short",
     year: "numeric",
   }).format(new Date(value.length === 10 ? value + "T00:00:00+05:30" : value));
-export const dateInKolkata = (value: string) =>
-  new Intl.DateTimeFormat("en-CA", {
+export const dateInKolkata = (value: string) => {
+  const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Kolkata",
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
-  }).format(new Date(value));
+  }).formatToParts(new Date(value));
+  const get = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((part) => part.type === type)?.value ?? "";
+  return `${get("year")}-${get("month")}-${get("day")}`;
+};
