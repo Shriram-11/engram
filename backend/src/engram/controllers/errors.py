@@ -5,6 +5,7 @@ from engram.domain_model.errors import (
     ConfirmationError,
     ExpenseNotFoundError,
     ExpenseValidationError,
+    IncomeNotFoundError,
     ModelOutputError,
     ModelUnavailableError,
     ToolDispatchError,
@@ -19,8 +20,9 @@ def register_exception_handlers(app: FastAPI) -> None:
         return JSONResponse(status_code=422, content={"detail": str(error)})
 
     @app.exception_handler(ExpenseNotFoundError)
+    @app.exception_handler(IncomeNotFoundError)
     async def handle_not_found(
-        request: Request, error: ExpenseNotFoundError
+        request: Request, error: ExpenseNotFoundError | IncomeNotFoundError
     ) -> JSONResponse:
         return JSONResponse(status_code=404, content={"detail": str(error)})
 

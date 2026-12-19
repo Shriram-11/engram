@@ -3,6 +3,7 @@ from datetime import date
 import pytest
 
 from engram.domain_model.dtos.capture import Extraction, ProposedExpense
+from engram.domain_model.expense_values import Category
 from engram.services.capture import CaptureService
 
 
@@ -11,6 +12,7 @@ class Fake:
         self.value = Extraction(records=rows, clarification=clarification)
 
     async def generate(self, prompt, schema):
+        self.prompt = prompt
         return self.value
 
 
@@ -35,6 +37,17 @@ async def test_preview_defaults_and_fixed_clock():
     assert len(result.records) == 2
     assert result.records[0].expense_date == date(2026, 12, 17)
     assert result.records[0].currency == "INR"
+
+
+@pytest.mark.anyio
+async def test_preview_includes_investment_in_prompt_and_accepts_expense():
+    generator = Fake([row(name="mutual fund", category="investment")])
+    result = await CaptureService(generator, lambda: date(2026, 12, 18)).preview(
+        "invested 250 in mutual fund yesterday"
+    )
+    assert f"Categories: {', '.join(Category)}." in generator.prompt
+    assert result.status == "ready"
+    assert result.records[0].category == Category.investment
 
 
 @pytest.mark.anyio

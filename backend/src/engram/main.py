@@ -7,7 +7,8 @@ from fastapi.staticfiles import StaticFiles
 
 from engram.config import database_path
 from engram.controllers.errors import register_exception_handlers
-from engram.module.expenses import register
+from engram.module.expenses import register as register_expenses
+from engram.module.finance import register as register_finance
 from engram.storage.database import Database
 from engram.storage.sqlite import migrate
 
@@ -32,7 +33,8 @@ def create_app(path=None):
         return {"status": "ok"}
 
     register_exception_handlers(app)
-    register(app, database)
+    register_expenses(app, database)
+    register_finance(app, database)
     frontend = Path(__file__).resolve().parents[3] / "frontend" / "dist"
     app.mount(
         "/static", StaticFiles(directory=frontend, check_dir=False), name="static"

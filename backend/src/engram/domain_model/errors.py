@@ -6,6 +6,10 @@ class ExpenseNotFoundError(Exception):
     """An expense does not exist."""
 
 
+class IncomeNotFoundError(Exception):
+    """An income entry does not exist."""
+
+
 class ModelUnavailableError(Exception):
     pass
 

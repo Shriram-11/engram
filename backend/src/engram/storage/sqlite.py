@@ -25,11 +25,18 @@ def connect(path: Path) -> Iterator[sqlite3.Connection]:
         db.close()
 
 
-def create_schema(db):
+def create_schema(db: sqlite3.Connection) -> None:
     categories = ",".join("'" + c.value + "'" for c in Category)
     currencies = ",".join("'" + c.value + "'" for c in Currency)
     db.execute(
         f"""CREATE TABLE expenses (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL CHECK(length(trim(name)) > 0), amount_minor INTEGER NOT NULL CHECK(amount_minor > 0), currency TEXT NOT NULL CHECK(currency IN ({currencies})), category TEXT NOT NULL CHECK(category IN ({categories})), description TEXT NOT NULL, expense_date TEXT NOT NULL, legacy_category TEXT)"""
+    )
+
+
+def create_income_schema(db: sqlite3.Connection) -> None:
+    currencies = ",".join("'" + c.value + "'" for c in Currency)
+    db.execute(
+        f"""CREATE TABLE incomes (id INTEGER PRIMARY KEY AUTOINCREMENT, source TEXT NOT NULL CHECK(length(trim(source)) > 0), amount_minor INTEGER NOT NULL CHECK(amount_minor > 0), currency TEXT NOT NULL CHECK(currency IN ({currencies})), description TEXT NOT NULL, income_date TEXT NOT NULL)"""
     )
 
 
@@ -76,11 +83,32 @@ def migrate(path: Path) -> None:
                     ),
                 )
             db.execute("DROP TABLE expenses_v1")
-        elif version == 2:
-            db.execute("ALTER TABLE expenses RENAME TO expenses_v2")
+        elif version in (2, 3):
+            sequence = (
+                db.execute(
+                    "SELECT seq FROM sqlite_sequence WHERE name = 'expenses'"
+                ).fetchone()
+                if version == 3
+                else None
+            )
+            db.execute(f"ALTER TABLE expenses RENAME TO expenses_v{version}")
             create_schema(db)
-            db.execute("INSERT INTO expenses SELECT * FROM expenses_v2")
-            db.execute("DROP TABLE expenses_v2")
-        elif version != 3:
+            db.execute(f"INSERT INTO expenses SELECT * FROM expenses_v{version}")
+            db.execute(f"DROP TABLE expenses_v{version}")
+            if sequence is not None:
+                # Preserve IDs that have already been issued, including deleted records.
+                db.execute(
+                    "INSERT INTO sqlite_sequence (name, seq) SELECT 'expenses', ? "
+                    "WHERE NOT EXISTS (SELECT 1 FROM sqlite_sequence WHERE name = 'expenses')",
+                    (sequence[0],),
+                )
+                db.execute(
+                    "UPDATE sqlite_sequence SET seq = MAX(seq, ?) WHERE name = 'expenses'",
+                    (sequence[0],),
+                )
+        elif version == 4:
+            return
+        else:
             raise RuntimeError(f"Unsupported database version: {version}")
-        db.execute("PRAGMA user_version = 3")
+        create_income_schema(db)
+        db.execute("PRAGMA user_version = 4")

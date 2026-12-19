@@ -106,7 +106,8 @@ def test_v2_migration_and_no_id_reuse(tmp_path):
         db.execute("PRAGMA user_version=2")
     migrate(path)
     with sqlite3.connect(path) as db:
-        assert db.execute("PRAGMA user_version").fetchone()[0] == 3
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 4
+        assert db.execute("SELECT COUNT(*) FROM incomes").fetchone()[0] == 0
         assert db.execute("SELECT id FROM expenses").fetchone()[0] == 7
         db.execute("DELETE FROM expenses WHERE id=7")
         db.execute(

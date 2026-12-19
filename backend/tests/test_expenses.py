@@ -3,6 +3,7 @@ import sqlite3
 
 import pytest
 from fastapi.testclient import TestClient
+from httpx import ASGITransport, AsyncClient
 
 from engram.domain_model.dtos.expense import (
     ExpenseHistory,
@@ -15,6 +16,7 @@ from engram.domain_model.models.expense import Expense
 from engram.domain_model.repositories.expense import ExpenseRepository
 from engram.main import create_app
 from engram.services.expenses import ExpenseService
+from engram.storage import sqlite
 from engram.storage.database import Database
 from engram.storage.sqlite import migrate
 
@@ -202,7 +204,126 @@ def test_migrate_v1(tmp_path):
         assert row["expense_date"] == "2025-12-31T18:30:00.000000Z"
         assert client.get("/api/expenses/8").json()["category"] == "dining"
     with sqlite3.connect(path) as db:
-        assert db.execute("PRAGMA user_version").fetchone()[0] == 3
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 4
+        assert db.execute("SELECT COUNT(*) FROM incomes").fetchone()[0] == 0
+
+
+def seed_v3(db: sqlite3.Connection) -> None:
+    db.execute(
+        """CREATE TABLE expenses (id INTEGER PRIMARY KEY AUTOINCREMENT,
+           name TEXT NOT NULL CHECK(length(trim(name)) > 0),
+           amount_minor INTEGER NOT NULL CHECK(amount_minor > 0),
+           currency TEXT NOT NULL CHECK(currency IN ('INR','USD','EUR','GBP')),
+           category TEXT NOT NULL CHECK(category IN ('groceries','dining','transport','housing',
+           'utilities','health','shopping','entertainment','travel','education','other')),
+           description TEXT NOT NULL, expense_date TEXT NOT NULL, legacy_category TEXT)"""
+    )
+    db.execute(
+        "INSERT INTO expenses VALUES (7, 'bus', 123, 'INR', 'transport', 'note', '2026-01-01T00:00:00.000000Z', 'Transportation')"
+    )
+    db.execute(
+        "INSERT INTO expenses VALUES (10, 'lunch', 1234, 'USD', 'dining', '', '2026-01-02T00:00:00.000000Z', NULL)"
+    )
+    db.execute("DELETE FROM expenses WHERE id = 10")
+    db.execute("PRAGMA user_version = 3")
+
+
+def test_v4_fresh_schema_is_idempotent_with_existing_income(tmp_path):
+    path = tmp_path / "v4.db"
+    migrate(path)
+    with sqlite3.connect(path) as db:
+        assert db.execute("PRAGMA user_version").fetchone() == (4,)
+        db.execute(
+            "INSERT INTO incomes VALUES (5, 'Salary', 10000, 'INR', 'note', '2026-01-01T00:00:00.000000Z')"
+        )
+        original = db.execute("SELECT * FROM incomes").fetchall()
+    migrate(path)
+    with sqlite3.connect(path) as db:
+        assert db.execute("SELECT * FROM incomes").fetchall() == original
+        assert db.execute(
+            "SELECT seq FROM sqlite_sequence WHERE name = 'incomes'"
+        ).fetchone() == (5,)
+
+
+@pytest.mark.parametrize("empty", [False, True])
+def test_migrate_v3_preserves_expenses_and_sequence(tmp_path, empty):
+    path = tmp_path / "v3.db"
+    with sqlite3.connect(path) as db:
+        seed_v3(db)
+        if empty:
+            db.execute("DELETE FROM expenses")
+        original = db.execute("SELECT * FROM expenses").fetchall()
+        assert db.execute("SELECT seq FROM sqlite_sequence").fetchone() == (10,)
+
+    migrate(path)
+    migrate(path)
+    with sqlite3.connect(path) as db:
+        assert db.execute("PRAGMA user_version").fetchone() == (4,)
+        assert db.execute("SELECT * FROM expenses").fetchall() == original
+        assert db.execute("SELECT seq FROM sqlite_sequence").fetchone() == (10,)
+        assert db.execute("SELECT COUNT(*) FROM incomes").fetchone()[0] == 0
+
+    async def exercise() -> None:
+        app = create_app(path)
+        async with (
+            app.router.lifespan_context(app),
+            AsyncClient(
+                transport=ASGITransport(app=app), base_url="http://test"
+            ) as client,
+        ):
+            response = await client.post(
+                "/api/expenses", json=expense(category="investment")
+            )
+            assert response.status_code == 201
+            saved = response.json()
+            assert saved["id"] == 11
+            assert saved["category"] == "investment"
+            assert (await client.get("/api/expenses/11")).json() == saved
+            response = await client.get(
+                "/api/expenses", params={"category": "investment"}
+            )
+            assert response.json()["expenses"] == [saved]
+            response = await client.put(
+                "/api/expenses/11", json=expense("25.00", category="investment")
+            )
+            assert response.status_code == 200
+            updated = response.json()
+            assert updated["amount_minor"] == 2500
+            assert updated["category"] == "investment"
+            assert (await client.get("/api/expenses/11")).json() == updated
+            assert (await client.delete("/api/expenses/11")).status_code == 204
+
+    asyncio.run(exercise())
+    with sqlite3.connect(path) as db:
+        assert db.execute("SELECT * FROM expenses").fetchall() == original
+
+
+def test_migrate_v3_rolls_back_expenses_and_income_schema(tmp_path, monkeypatch):
+    path = tmp_path / "v3-rollback.db"
+    with sqlite3.connect(path) as db:
+        seed_v3(db)
+        original_schema = db.execute(
+            "SELECT name, sql FROM sqlite_master ORDER BY name"
+        ).fetchall()
+        original = db.execute("SELECT * FROM expenses").fetchall()
+
+    create_income_schema = sqlite.create_income_schema
+
+    def fail_after_income_creation(db: sqlite3.Connection) -> None:
+        create_income_schema(db)
+        raise RuntimeError("migration interrupted")
+
+    monkeypatch.setattr(sqlite, "create_income_schema", fail_after_income_creation)
+    with pytest.raises(RuntimeError, match="migration interrupted"):
+        migrate(path)
+    with sqlite3.connect(path) as db:
+        assert db.execute("PRAGMA user_version").fetchone() == (3,)
+        assert (
+            db.execute("SELECT name, sql FROM sqlite_master ORDER BY name").fetchall()
+            == original_schema
+        )
+        assert db.execute("SELECT * FROM expenses").fetchall() == original
+        assert db.execute("SELECT seq FROM sqlite_sequence").fetchone() == (10,)
 
 
 def test_service_rolls_back_after_flushed_write(tmp_path, monkeypatch):

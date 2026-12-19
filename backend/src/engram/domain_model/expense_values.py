@@ -17,6 +17,7 @@ class Category(StrEnum):
     entertainment = "entertainment"
     travel = "travel"
     education = "education"
+    investment = "investment"
     other = "other"
 
 
