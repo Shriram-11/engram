@@ -33,12 +33,17 @@
   }
   input {
     border: 0;
+    background: transparent;
     outline: 0;
     min-width: 0;
     width: 100%;
     padding: 9px 0;
     font: inherit;
     color: var(--text);
+  }
+  input::placeholder {
+    color: var(--muted);
+    opacity: 1;
   }
   .search:focus-within {
     outline: 2px solid var(--accent);

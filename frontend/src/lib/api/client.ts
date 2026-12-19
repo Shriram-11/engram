@@ -1,12 +1,70 @@
-export type Filters = {
+export type FinanceFilters = {
   period?: "this_week" | "last_week" | "this_month" | "custom" | "all_time";
   start?: string;
   end?: string;
-  category?: string;
   currency?: string;
+};
+export type Filters = FinanceFilters & {
+  category?: string;
   min_amount?: string;
   max_amount?: string;
   search?: string;
+};
+export type IncomeFilters = FinanceFilters & {
+  search?: string;
+  order?: "asc" | "desc";
+};
+export type Income = {
+  id: number;
+  source: string;
+  amount_minor: number;
+  currency: string;
+  income_date: string;
+  description: string;
+};
+export type IncomeInput = {
+  source: string;
+  amount: string;
+  currency: string;
+  income_date: string;
+  description: string;
+};
+export type IncomeHistory = {
+  incomes: Income[];
+  total_count: number;
+};
+export type FinanceActivity = {
+  id: number;
+  kind: "income" | "expense";
+  name: string;
+  category: string | null;
+  amount_minor: number;
+  currency: string;
+  date: string;
+};
+export type FinanceCurrencyOverview = {
+  income_minor: number;
+  spending_minor: number;
+  invested_minor: number;
+  remaining_minor: number;
+  spending_percent: number | null;
+  invested_percent: number | null;
+  remaining_percent: number | null;
+  income_count: number;
+  expense_count: number;
+  by_category: Record<string, number>;
+  trend: {
+    date: string;
+    income_minor: number;
+    spending_minor: number;
+    invested_minor: number;
+  }[];
+  recent_activity: FinanceActivity[];
+};
+export type FinanceOverview = {
+  current_period: { start: string | null; end: string | null };
+  granularity: "day" | "week" | "month" | "year";
+  by_currency: Record<string, FinanceCurrencyOverview>;
 };
 export type Expense = {
   id: number;
@@ -101,6 +159,17 @@ const query = (filters: object) => {
   return s ? `?${s}` : "";
 };
 export const api = {
+  financeOverview: (filters: FinanceFilters = {}, signal?: AbortSignal) =>
+    request<FinanceOverview>(`/finance/overview${query(filters)}`, { signal }),
+  incomes: (filters: IncomeFilters = {}, signal?: AbortSignal) =>
+    request<IncomeHistory>(`/incomes${query(filters)}`, { signal }),
+  getIncome: (id: number) => request<Income>(`/incomes/${id}`),
+  createIncome: (data: IncomeInput) =>
+    request<Income>("/incomes", json("POST", data)),
+  updateIncome: (id: number, data: IncomeInput) =>
+    request<Income>(`/incomes/${id}`, json("PUT", data)),
+  removeIncome: (id: number) =>
+    request<void>(`/incomes/${id}`, { method: "DELETE" }),
   dashboard: (filters: Filters = {}, signal?: AbortSignal) =>
     request<Dashboard>(`/expenses/dashboard${query(filters)}`, { signal }),
   history: (
@@ -142,6 +211,7 @@ export const categories = [
   "entertainment",
   "travel",
   "education",
+  "investment",
   "other",
 ] as const;
 export const currencies = ["INR", "USD", "EUR", "GBP"] as const;

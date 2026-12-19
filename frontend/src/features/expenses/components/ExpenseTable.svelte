@@ -15,6 +15,7 @@
     onOrderChange,
     onLoadMore,
     onRetry,
+    onAdd,
     onEdit,
     onDelete,
   }: {
@@ -30,6 +31,7 @@
     onOrderChange: (value: "asc" | "desc") => void;
     onLoadMore: () => void;
     onRetry: () => void;
+    onAdd?: () => void;
     onEdit?: (row: Expense) => void;
     onDelete?: (row: Expense) => void;
   } = $props();
@@ -53,6 +55,7 @@
       <p>{totalCount} matching {totalCount === 1 ? "expense" : "expenses"}</p>
     </div>
     <div class="controls">
+      {#if onAdd}<button class="btn-primary" onclick={onAdd}>+ Add expense</button>{/if}
       <SearchInput value={search} onChange={onSearchChange} /><label
         ><span class="sr-only">Sort by date</span><select
           value={order}
@@ -146,6 +149,7 @@
   .controls {
     display: flex;
     gap: 8px;
+    flex-wrap: wrap;
   }
   select {
     font: inherit;
@@ -195,6 +199,8 @@
   }
   .amount {
     text-align: right;
+    font-family: "Geist Mono Variable", monospace;
+    font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
   .actions {

@@ -14,10 +14,12 @@
   import InsightsPanel from "./components/InsightsPanel.svelte";
   let {
     revision,
+    onAdd,
     onEdit,
     onDelete,
   }: {
     revision: number;
+    onAdd?: () => void;
     onEdit: (expense: Expense) => void;
     onDelete: (expense: Expense) => void;
   } = $props();
@@ -168,7 +170,7 @@
 
 <div class="overview-heading">
   <div>
-    <h1>Overview</h1>
+    <h1>Expenses</h1>
     {#if dashboard?.current_period.start && dashboard.current_period.end}<p>
         {date(dashboard.current_period.start)} – {date(
           dashboard.current_period.end,
@@ -198,6 +200,7 @@
     onOrderChange={changeOrder}
     onLoadMore={() => loadHistory(true)}
     onRetry={() => loadHistory()}
+    {onAdd}
     {onEdit}
     {onDelete}
   />

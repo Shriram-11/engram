@@ -1,4 +1,10 @@
 <script lang="ts">
+  import { MessageSquare, Sun, Moon } from "@lucide/svelte";
+  import FinanceOverview from "./features/finance/FinanceOverview.svelte";
+  import IncomePage from "./features/income/IncomePage.svelte";
+  import IncomeFormDialog from "./features/income/IncomeFormDialog.svelte";
+  import DeleteIncomeDialog from "./features/income/DeleteIncomeDialog.svelte";
+  import type { Income } from "./lib/api/client";
   import AppShell from "./lib/components/AppShell.svelte";
   import ExpenseDashboard from "./features/expenses/ExpenseDashboard.svelte";
   import ExpenseFormDialog from "./features/expenses/components/ExpenseFormDialog.svelte";
@@ -27,7 +33,30 @@
       /* Keep the current session theme. */
     }
   }
-  let overlay: "form" | "delete" | "chat" | null = $state(null);
+  let activePage: "overview" | "expenses" | "income" = $state("overview");
+  let selectedIncome: Income | null = $state(null);
+  function navigate(page: "overview" | "expenses" | "income") {
+    activePage = page;
+    status = "";
+    window.scrollTo(0, 0);
+  }
+  function addExpense() {
+    status = "";
+    selected = null;
+    overlay = "form";
+  }
+  function addIncome() {
+    status = "";
+    selectedIncome = null;
+    overlay = "income-form";
+  }
+  let overlay:
+    | "form"
+    | "delete"
+    | "chat"
+    | "income-form"
+    | "income-delete"
+    | null = $state(null);
   let selected: Expense | null = $state(null);
   let revision = $state(0);
   let status = $state("");
@@ -43,8 +72,23 @@
   }
 </script>
 
-<AppShell>
+<AppShell
+  navItems={[
+    { id: "overview", label: "Overview" },
+    { id: "expenses", label: "Expenses" },
+    { id: "income", label: "Income" },
+  ]}
+  {activePage}
+  onNavigate={(page) => navigate(page as typeof activePage)}
+>
   {#snippet actions()}
+    <button
+      class="chat btn-ghost"
+      onclick={() => {
+        status = "";
+        overlay = "chat";
+      }}><MessageSquare size={17} /> Chat</button
+    >
     <button
       class="theme btn-ghost"
       onclick={toggleTheme}
@@ -53,40 +97,49 @@
         : "Switch to dark theme"}
       title={theme === "dark"
         ? "Switch to light theme"
-        : "Switch to dark theme"}>{theme === "dark" ? "Light" : "Dark"}</button
-    >
-    <button
-      class="chat btn-ghost"
-      onclick={() => {
-        status = "";
-        overlay = "chat";
-      }}>Chat</button
-    >
-    <button
-      class="add btn-primary"
-      onclick={() => {
-        status = "";
-        selected = null;
-        overlay = "form";
-      }}
-      aria-label="Add expense"
-      ><span aria-hidden="true">+</span> Add expense</button
+        : "Switch to dark theme"}
+      >{#if theme === "dark"}<Sun size={17} />{:else}<Moon size={17} />{/if} Theme</button
     >
   {/snippet}
   <p class="status" role="status">{status}</p>
-  <ExpenseDashboard
-    {revision}
-    onEdit={(expense) => {
-      status = "";
-      selected = expense;
-      overlay = "form";
-    }}
-    onDelete={(expense) => {
-      status = "";
-      selected = expense;
-      overlay = "delete";
-    }}
-  />
+  {#if activePage === "overview"}
+    <FinanceOverview
+      {revision}
+      onAddExpense={addExpense}
+      onAddIncome={addIncome}
+      onNavigate={navigate}
+    />
+  {:else if activePage === "expenses"}
+    <ExpenseDashboard
+      {revision}
+      onAdd={addExpense}
+      onEdit={(expense) => {
+        status = "";
+        selected = expense;
+        overlay = "form";
+      }}
+      onDelete={(expense) => {
+        status = "";
+        selected = expense;
+        overlay = "delete";
+      }}
+    />
+  {:else}
+    <IncomePage
+      {revision}
+      onAdd={addIncome}
+      onEdit={(income) => {
+        selectedIncome = income;
+        status = "";
+        overlay = "income-form";
+      }}
+      onDelete={(income) => {
+        selectedIncome = income;
+        status = "";
+        overlay = "income-delete";
+      }}
+    />
+  {/if}
 </AppShell>
 {#if overlay === "form"}
   <ExpenseFormDialog
@@ -100,6 +153,26 @@
     onClose={() => (overlay = null)}
     onDeleted={deleted}
   />
+{:else if overlay === "income-form"}
+  <IncomeFormDialog
+    income={selectedIncome}
+    onClose={() => (overlay = null)}
+    onSaved={() => {
+      status = selectedIncome ? "Income updated." : "Income added.";
+      revision++;
+      overlay = null;
+    }}
+  />
+{:else if overlay === "income-delete" && selectedIncome}
+  <DeleteIncomeDialog
+    income={selectedIncome}
+    onClose={() => (overlay = null)}
+    onDeleted={() => {
+      status = "Income deleted.";
+      revision++;
+      overlay = null;
+    }}
+  />
 {:else if overlay === "chat"}
   <ChatDrawer onClose={() => (overlay = null)} onChanged={() => revision++} />
 {/if}
@@ -111,10 +184,11 @@
   .status {
     color: var(--muted);
   }
-  .add {
-    background: var(--accent);
-    color: var(--accent-foreground);
-    border-color: transparent;
+  .theme,
+  .chat {
+    display: flex;
+    align-items: center;
+    gap: 12px;
   }
   .chat {
     background: transparent;

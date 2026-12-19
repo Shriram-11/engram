@@ -1,7 +1,11 @@
 :root {
-  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+  font-family: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
   font-synthesis: none;
   color-scheme: dark;
+  --finance-income: #8bd3a8;
+  --finance-spending: #e294a3;
+  --finance-invested: #aaaef0;
+  --finance-remaining: #9bd4cc;
   --canvas: #181b22;
   --surface: #232730;
   --elevated: #2b303b;
@@ -26,6 +30,10 @@
 }
 :root[data-theme="light"] {
   color-scheme: light;
+  --finance-income: #237a49;
+  --finance-spending: #a84158;
+  --finance-invested: #555cac;
+  --finance-remaining: #287e77;
   --canvas: #f5f6fa;
   --surface: #fff;
   --elevated: #eef1f7;
@@ -73,8 +81,8 @@ body {
   border-left: 1px solid var(--border);
 }
 .app-main {
-  max-width: 1440px;
-  margin: auto;
+  max-width: 1600px;
+  margin: 0 auto;
   padding: 26px 28px;
 }
 h1 {
@@ -143,4 +151,8 @@ button.btn-danger {
 button.btn-danger:not(:disabled):hover {
   background: var(--danger-bg);
   filter: brightness(1.12);
+}
+
+input[type="search"] {
+  color: var(--text);
 }
