@@ -203,7 +203,7 @@
     color: var(--text);
     border: 1px solid var(--line);
     border-radius: 8px;
-    background: white;
+    background: var(--elevated);
     padding: 9px;
     min-width: 0;
   }
@@ -221,7 +221,7 @@
     border: 1px solid var(--line);
     border-radius: 8px;
     padding: 16px;
-    box-shadow: 0 8px 24px #1b32221a;
+    box-shadow: 0 8px 24px var(--shadow);
   }
   .panel-heading {
     justify-content: space-between;
@@ -251,11 +251,11 @@
   }
   .apply {
     background: var(--accent);
-    color: white;
+    color: var(--accent-foreground);
     border-color: var(--accent);
   }
   p {
-    color: #a43e38;
+    color: var(--danger);
     font-size: 13px;
   }
   .sr-only {

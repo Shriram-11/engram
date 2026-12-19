@@ -26,6 +26,8 @@
   let canvas = $state<HTMLCanvasElement>();
   $effect(() => {
     if (!canvas) return;
+    const colors = getComputedStyle(document.documentElement);
+    const token = (name: string) => colors.getPropertyValue(name).trim();
     const chart = new Chart(canvas, {
       type: "bar",
       data: {
@@ -33,7 +35,7 @@
         datasets: [
           {
             data: trend.map((item) => item.total_minor),
-            backgroundColor: "#3b8277",
+            backgroundColor: token("--accent"),
             borderRadius: 3,
             maxBarThickness: 32,
           },
@@ -45,6 +47,11 @@
         plugins: {
           legend: { display: false },
           tooltip: {
+            backgroundColor: token("--elevated"),
+            titleColor: token("--text"),
+            bodyColor: token("--text"),
+            borderColor: token("--line"),
+            borderWidth: 1,
             callbacks: {
               label: (context) => money(context.parsed.y ?? 0, currency),
             },
@@ -53,12 +60,18 @@
         scales: {
           x: {
             grid: { display: false },
-            ticks: { maxTicksLimit: 7, maxRotation: 0 },
+            ticks: {
+              maxTicksLimit: 7,
+              maxRotation: 0,
+              color: token("--muted"),
+            },
           },
           y: {
             beginAtZero: true,
+            grid: { color: token("--chart-grid") },
             ticks: {
               maxTicksLimit: 4,
+              color: token("--muted"),
               callback: (value) =>
                 new Intl.NumberFormat("en-IN", {
                   style: "currency",
@@ -71,7 +84,29 @@
         },
       },
     });
-    return () => chart.destroy();
+    const observer = new MutationObserver(() => {
+      chart.data.datasets[0].backgroundColor = token("--accent");
+      const scales = chart.options.scales;
+      if (scales?.x?.ticks) scales.x.ticks.color = token("--muted");
+      if (scales?.y?.ticks) scales.y.ticks.color = token("--muted");
+      if (scales?.y?.grid) scales.y.grid.color = token("--chart-grid");
+      const tooltip = chart.options.plugins?.tooltip;
+      if (tooltip) {
+        tooltip.backgroundColor = token("--elevated");
+        tooltip.titleColor = token("--text");
+        tooltip.bodyColor = token("--text");
+        tooltip.borderColor = token("--line");
+      }
+      chart.update();
+    });
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-theme"],
+    });
+    return () => {
+      observer.disconnect();
+      chart.destroy();
+    };
   });
 </script>
 
@@ -99,10 +134,10 @@
   h3 {
     font-size: 0.9rem;
     margin: 0 0 12px;
-    color: #263a35;
+    color: var(--text);
   }
   small {
-    color: #798782;
+    color: var(--muted);
     font-weight: 400;
     text-transform: capitalize;
   }

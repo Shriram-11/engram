@@ -29,7 +29,7 @@
     border-radius: 8px;
     padding: 0 10px;
     color: var(--muted);
-    background: white;
+    background: var(--elevated);
   }
   input {
     border: 0;

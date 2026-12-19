@@ -304,17 +304,17 @@
   .user {
     align-self: flex-end;
     max-width: 90%;
-    background: #e9f3ef;
+    background: var(--bubble);
     color: var(--text);
   }
   .assistant {
-    background: #f7f9f8;
+    background: var(--elevated);
     border: 1px solid var(--line);
   }
   .error {
-    background: #fff4f0;
-    border: 1px solid #ebd4cb;
-    color: #8b3b2a;
+    background: var(--error-bg);
+    border: 1px solid var(--error-border);
+    color: var(--danger);
   }
   .confirmation {
     display: flex;
@@ -363,13 +363,14 @@
     margin: 0;
   }
   .primary {
-    background: #306c62;
-    color: white;
-    border-color: #306c62;
+    background: var(--accent);
+    color: var(--accent-foreground);
+    border-color: var(--accent);
     flex-shrink: 0;
   }
   .danger {
-    background: #983e2f;
-    border-color: #983e2f;
+    color: var(--danger-foreground);
+    background: var(--danger-bg);
+    border-color: var(--danger-bg);
   }
 </style>

@@ -5,6 +5,28 @@
   import DeleteExpenseDialog from "./features/expenses/components/DeleteExpenseDialog.svelte";
   import ChatDrawer from "./features/conversation/ChatDrawer.svelte";
   import type { Expense } from "./lib/api/client";
+  function initialTheme(): "dark" | "light" {
+    try {
+      return localStorage.getItem("engram-theme") === "light"
+        ? "light"
+        : "dark";
+    } catch {
+      return "dark";
+    }
+  }
+  let theme: "dark" | "light" = $state(initialTheme());
+  $effect(() => {
+    document.documentElement.dataset.theme = theme;
+  });
+  function toggleTheme() {
+    theme = theme === "dark" ? "light" : "dark";
+    document.documentElement.dataset.theme = theme;
+    try {
+      localStorage.setItem("engram-theme", theme);
+    } catch {
+      /* Keep the current session theme. */
+    }
+  }
   let overlay: "form" | "delete" | "chat" | null = $state(null);
   let selected: Expense | null = $state(null);
   let revision = $state(0);
@@ -23,6 +45,16 @@
 
 <AppShell>
   {#snippet actions()}
+    <button
+      class="theme"
+      onclick={toggleTheme}
+      aria-label={theme === "dark"
+        ? "Switch to light theme"
+        : "Switch to dark theme"}
+      title={theme === "dark"
+        ? "Switch to light theme"
+        : "Switch to dark theme"}>{theme === "dark" ? "Light" : "Dark"}</button
+    >
     <button
       class="chat"
       onclick={() => {
@@ -80,8 +112,8 @@
     color: var(--muted);
   }
   .add {
-    background: var(--accent, #16745b);
-    color: white;
+    background: var(--accent);
+    color: var(--accent-foreground);
     border-color: transparent;
   }
   .chat {

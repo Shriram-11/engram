@@ -29,12 +29,12 @@
     display: block;
     font-size: 1.35rem;
     margin: 6px 0;
-    color: #20332f;
+    color: var(--text);
     overflow-wrap: anywhere;
   }
   small {
     display: block;
-    color: #6a7975;
+    color: var(--muted);
     font-size: 0.75rem;
     overflow: hidden;
     text-overflow: ellipsis;

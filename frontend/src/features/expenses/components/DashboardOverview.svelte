@@ -93,7 +93,7 @@
     align-items: center;
     gap: 8px;
     margin-bottom: 8px;
-    color: #62736d;
+    color: var(--muted);
     font-size: 0.8rem;
   }
   .currency select {

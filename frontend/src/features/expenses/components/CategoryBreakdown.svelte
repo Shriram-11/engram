@@ -56,10 +56,10 @@
   h3 {
     font-size: 0.9rem;
     margin: 0 0 12px;
-    color: #263a35;
+    color: var(--text);
   }
   small {
-    color: #798782;
+    color: var(--muted);
     font-weight: 400;
   }
   .bars {
@@ -74,7 +74,7 @@
     text-align: left;
     padding: 4px 0;
     cursor: pointer;
-    color: #455a54;
+    color: var(--text);
     font: inherit;
     font-size: 0.75rem;
   }
@@ -92,7 +92,7 @@
   }
   .track {
     display: block;
-    background: #edf2f0;
+    background: var(--elevated);
     height: 5px;
     border-radius: 4px;
     margin-top: 4px;

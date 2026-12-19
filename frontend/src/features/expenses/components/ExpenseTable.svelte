@@ -150,7 +150,7 @@
     color: var(--text);
     border: 1px solid var(--line);
     border-radius: 8px;
-    background: white;
+    background: var(--elevated);
     padding: 9px;
   }
   .scroll {
@@ -165,7 +165,7 @@
   th {
     position: sticky;
     top: 0;
-    background: #f8faf9;
+    background: var(--elevated);
     color: var(--muted);
     text-align: left;
     font-size: 11px;

@@ -65,10 +65,10 @@
     padding: 0;
     width: min(500px, calc(100vw - 32px));
     max-height: calc(100dvh - 32px);
-    box-shadow: 0 16px 48px #182b2626;
+    box-shadow: 0 16px 48px var(--shadow);
   }
   dialog::backdrop {
-    background: #14221e66;
+    background: var(--backdrop);
   }
   dialog.drawer {
     margin: 0 0 0 auto;

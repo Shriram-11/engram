@@ -49,7 +49,7 @@
     line-height: 1.5;
   }
   .error {
-    color: #aa3434;
+    color: var(--danger);
   }
   .actions {
     display: flex;
@@ -57,8 +57,8 @@
     gap: 8px;
   }
   .delete {
-    background: #a93838;
-    border-color: #a93838;
-    color: white;
+    background: var(--danger-bg);
+    border-color: var(--danger-bg);
+    color: var(--danger-foreground);
   }
 </style>

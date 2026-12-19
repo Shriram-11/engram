@@ -384,7 +384,7 @@
     line-height: 1.5;
   }
   .warning {
-    color: #98402e;
+    color: var(--danger);
   }
   .comparison {
     display: grid;

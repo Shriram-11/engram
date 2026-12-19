@@ -1,5 +1,10 @@
 # Changelog
 
+## Dashboard theme refinement
+
+- Default to a matte dark palette with a header toggle for light mode. Persist the choice in localStorage as `engram-theme`; charts and native controls follow the active theme.
+- Svelte check passed with 0 errors and warnings; production build passed. Existing service refresh returned HTTP 200 for `/`.
+
 ## Dashboard UI.2–UI.5 · Svelte expense dashboard
 
 - Replaced the static browser UI with Svelte, TypeScript, Vite and Chart.js. Added shared filters, currency metrics, charts, searchable paginated history, expense dialogs, chat confirmation and an independently loaded insights sidebar. FastAPI serves the compiled assets; Docker builds them in a pinned Bun stage.

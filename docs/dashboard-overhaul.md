@@ -9,7 +9,7 @@ Build a dashboard-first experience before expanding Engram into ideas, notes, an
 - Keep a searchable, independently scrollable expense table visible beneath the dashboard, with sticky headings and row actions.
 - Open manual add/edit in a dialog, chat in a drawer, and advanced filters in an on-demand panel. Keep forms and chat closed by default.
 - Show three to five contextual insight bullets in a sidebar. Load them independently of the dashboard and refresh them when the applied filters or expense data change.
-- Use a neutral palette, Inter or Geist, fine borders, consistent spacing, and responsive layouts.
+- Use a matte dark default with a light theme option, Inter or Geist, fine borders, consistent spacing, and responsive layouts.
 
 ## Technology and architecture
 
@@ -83,3 +83,7 @@ UI.4–5 commit `55a8d9d` implemented add/edit/delete dialogs, timestamp preserv
 The primary maintainer coordinates each phase, defines shared contracts, and reviews integration. Use lighter-model implementation agents for independent tasks with clear file ownership. Use a separate verification agent for test evidence and review. For example, after the filter contract is established, dashboard analytics and paginated history can be developed in parallel. Once the frontend foundation is ready, charts, the expense table, and dialogs/drawers can be delegated independently against the same component and API contracts.
 
 Close each milestone with observed checks, unresolved items, codebase-map updates for structural changes, and a local commit. Update the changelog at milestone boundaries. Begin the next phase after reviewing the current phase's results.
+
+### Theme refinement
+
+Semantic CSS tokens cover the dashboard and native controls. The header toggle persists the selected theme in localStorage under `engram-theme`; Chart.js colors follow the active theme. Svelte check reported 0 errors and warnings, the production build passed, and the existing service returned HTTP 200 on refresh of `/`. No additional browser verification was performed.

@@ -163,11 +163,11 @@
   }
   .primary {
     background: var(--accent);
-    color: white;
+    color: var(--accent-foreground);
     border-color: var(--accent);
   }
   .error {
-    color: #aa3434;
+    color: var(--danger);
     margin: 0;
   }
   @media (max-width: 400px) {
