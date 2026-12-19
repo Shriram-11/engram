@@ -1,5 +1,10 @@
 # Changelog
 
+## Dashboard UI.1.2 · Expense analytics
+
+- Added `GET /api/expenses/dashboard` with currency-specific totals, counts, daily averages, largest expenses, category spending, zero-filled local calendar trends and comparable prior-period totals. Current and comparison rows come from one SQLite read snapshot; all-time averages use the full matching data span.
+- Independent verification passed 62 backend tests, including a concurrent write during a read snapshot, boundary dates, mixed currencies, filters and empty results. Ruff lint passed and all 37 files were already formatted. The existing Starlette/httpx deprecation warning remains.
+
 ## Dashboard UI.1.1 · Shared expense filters
 
 - Added a common filter contract for weekly, monthly, custom and all-time dashboard queries, with Kolkata date boundaries and matching prior-period comparisons. Unicode search matches expense names and descriptions through the shared repository query.
