@@ -1,6 +1,7 @@
-from sqlalchemy import Select, func, or_, select
+from sqlalchemy import Select, func, or_, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from engram.domain_model.dtos.expense_history import ExpenseHistoryCursor
 from engram.domain_model.dtos.expense_query import ExpenseQuery, ExpenseValues
 from engram.domain_model.models.expense import Expense
 
@@ -74,4 +75,29 @@ class ExpenseRepository:
     async def history(self, filters: ExpenseQuery | None = None) -> list[Expense]:
         query = self.history_select(filters or ExpenseQuery())
         result = await self.session.scalars(query)
+        return list(result)
+
+    async def history_count(self, filters: ExpenseQuery) -> int:
+        query = (
+            self.history_select(filters)
+            .order_by(None)
+            .with_only_columns(func.count(), maintain_column_froms=True)
+        )
+        result = await self.session.execute(query)
+        return result.scalar_one()
+
+    async def history_page(
+        self,
+        filters: ExpenseQuery,
+        limit: int,
+        after: ExpenseHistoryCursor | None,
+    ) -> list[Expense]:
+        query = self.history_select(filters)
+        if after is not None:
+            key = tuple_(Expense.expense_date, Expense.id)
+            cursor_key = (after.expense_date, after.id)
+            query = query.where(
+                key > cursor_key if filters.order == "asc" else key < cursor_key
+            )
+        result = await self.session.scalars(query.limit(limit))
         return list(result)

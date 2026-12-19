@@ -1,3 +1,4 @@
+from base64 import b64decode, urlsafe_b64encode
 from collections.abc import Callable
 from datetime import date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
@@ -15,6 +16,11 @@ from engram.domain_model.dtos.expense import (
     MonthlyExpenseStats,
     MonthlyTotal,
 )
+from engram.domain_model.dtos.expense_history import (
+    ExpenseHistoryCursor,
+    ExpenseHistoryFilters,
+    ExpenseHistoryPage,
+)
 from engram.domain_model.dtos.expense_query import ExpenseQuery, ExpenseValues
 from engram.domain_model.errors import ExpenseValidationError
 from engram.domain_model.expense_values import (
@@ -25,6 +31,7 @@ from engram.domain_model.expense_values import (
     utc_text,
 )
 from engram.domain_model.repositories.expense import ExpenseRepository
+from engram.services.expense_filters import ExpenseFilterService
 from engram.storage.database import Database
 
 
@@ -35,9 +42,12 @@ class ExpenseService:
         repository_factory: Callable[
             [AsyncSession], ExpenseRepository
         ] = ExpenseRepository,
+        *,
+        filter_service: ExpenseFilterService | None = None,
     ) -> None:
         self.database = database
         self._repository_factory = repository_factory
+        self._filter_service = filter_service or ExpenseFilterService()
 
     @staticmethod
     def _local_month(expense: ExpenseOutput) -> str:
@@ -224,6 +234,39 @@ class ExpenseService:
             )
             expenses = [ExpenseOutput.model_validate(record) for record in records]
         return ExpenseHistory(expenses=expenses, by_currency=self._aggregate(expenses))
+
+    @staticmethod
+    def _decode_cursor(cursor: str) -> ExpenseHistoryCursor:
+        try:
+            decoded = b64decode(cursor, altchars=b"-_", validate=True)
+            return ExpenseHistoryCursor.model_validate_json(decoded)
+        except ValueError as error:
+            raise ExpenseValidationError("Invalid history cursor") from error
+
+    async def history_page(self, filters: ExpenseHistoryFilters) -> ExpenseHistoryPage:
+        resolved = self._filter_service.resolve(filters)
+        query = resolved.current_query.model_copy(update={"order": filters.order})
+        after = (
+            self._decode_cursor(filters.cursor) if filters.cursor is not None else None
+        )
+        async with self.database.sessions() as session, session.begin():
+            # SQLite's legacy transaction mode does not begin a transaction on SELECT.
+            await session.execute(text("BEGIN"))
+            repository = self._repository_factory(session)
+            total = await repository.history_count(query)
+            records = await repository.history_page(query, filters.limit + 1, after)
+            expenses = [
+                ExpenseOutput.model_validate(record)
+                for record in records[: filters.limit]
+            ]
+        next_cursor = None
+        if len(records) > filters.limit:
+            last = expenses[-1]
+            cursor = ExpenseHistoryCursor(expense_date=last.expense_date, id=last.id)
+            next_cursor = urlsafe_b64encode(cursor.model_dump_json().encode()).decode()
+        return ExpenseHistoryPage(
+            expenses=expenses, total_count=total, next_cursor=next_cursor
+        )
 
     async def stats(
         self, month: str | None = None

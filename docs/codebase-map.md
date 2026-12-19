@@ -19,6 +19,7 @@ Strictly **what is where** and **what was learned**. Read this before grepping o
 | `domain_model/dtos/expense.py` | Public API & stats DTOs | `ExpenseInput`, `ExpenseOutput`, `ExpenseHistory`, `ExpenseStats`, `MonthlyExpenseStats` |
 | `domain_model/dtos/expense_query.py` | Service -> repository DTOs | `ExpenseValues`, `ExpenseQuery` |
 | `domain_model/dtos/expense_filters.py` | Shared dashboard, history and insights filter DTOs | `ExpenseFilters`, `ExpensePeriod`, `ResolvedExpenseFilters` |
+| `domain_model/dtos/expense_history.py` | Paginated history filters, cursor and response | `ExpenseHistoryFilters`, `ExpenseHistoryCursor`, `ExpenseHistoryPage` |
 | `services/expense_filters.py` | Period resolution and shared filter validation | `ExpenseFilterService.resolve()` |
 | `services/expense_analytics.py` | Per-currency dashboard metrics and comparisons | `ExpenseAnalyticsService.dashboard()` |
 | `domain_model/dtos/expense_dashboard.py` | Dashboard response, currency statistics, and trend buckets | `ExpenseDashboard`, `DashboardCurrencyStats`, `ExpenseTrendBucket` |
@@ -40,13 +41,14 @@ Strictly **what is where** and **what was learned**. Read this before grepping o
 | `backend/tests/test_expenses.py` | CRUD, filters, stats, migrations, boundaries | `TestClient` + direct `ExpenseService` |
 | `backend/tests/test_expense_filters.py` | Fixed-clock periods, inclusive local date bounds and Unicode search | `ExpenseFilterService`, `ExpenseRepository` |
 | `backend/tests/test_expense_dashboard.py` | Dashboard API, metrics, comparisons, read snapshot, and trend granularity | `ExpenseAnalyticsService`, async ASGI |
+| `backend/tests/test_expense_history.py` | History API, filters, cursor pagination, legacy history and dashboard parity | Async ASGI |
 | `backend/pyproject.toml` | Python deps & Ruff config | Python `>=3.11`, Ruff `E4, E7, E9, F, I` |
 | `Dockerfile`, `compose.yaml` | Container build & local deployment | `./data:/data`, configurable `PYTHON_VERSION` |
 
 ## Feature Map
 
 - **Expenses UI (`/`):** Served by `main.py:index()`. Key IDs: `#expense-form`, `#form-title`, `#save`, `#cancel`, `#form-message`, `#filters`, `#clear`, `#summary`, `#list-message`, `#list`, `#overall`, `#month`, `#monthly`.
-- **Expenses API (`/api/expenses`):** `POST /`, `GET /`, `GET /dashboard`, `GET /stats/overall`, `GET /stats/month/{month}`, `GET /{id}`, `PUT /{id}`, `DELETE /{id}`.
+- **Expenses API (`/api/expenses`):** `POST /`, `GET /`, `GET /dashboard`, `GET /history`, `GET /stats/overall`, `GET /stats/month/{month}`, `GET /{id}`, `PUT /{id}`, `DELETE /{id}`.
 - **Health (`/health`):** `GET /health` -> `{"status": "ok"}`.
 
 ## What Was Learned (Gotchas)
@@ -58,6 +60,7 @@ Strictly **what is where** and **what was learned**. Read this before grepping o
 - **Stats edge cases:** `response_model_exclude_unset=True` omits monthly delta keys from overall stats. A month with zero spend after a non-zero previous month returns `total_minor: 0` and `delta_percent: -100.0`.
 - **Dashboard filters:** `ExpenseFilterService.resolve()` returns inclusive local date periods and exclusive UTC repository query bounds for current/comparison periods. `ExpenseRepository.history_select()` shares predicates; `search` matches name or description, while the legacy `name` filter matches name only.
 - **Dashboard metrics:** Current and comparison rows share an explicit SQLite read transaction. Average daily spending uses inclusive period days (for all-time, earliest through latest matching date across currencies). Trend buckets use local calendar days up to 31 days, months up to 1,830 days, and years for longer ranges. Empty buckets are zero-filled; comparison amounts are omitted for all-time.
+- **Paginated history:** `GET /api/expenses/history` uses shared filters plus `order`, `limit` (default 50, maximum 100), and optional opaque `cursor`. The response provides `expenses`, `total_count` before the cursor, and nullable `next_cursor`. The count and page share a SQLite read snapshot; cursor ordering uses `(expense_date, id)` to handle equal timestamps deterministically. Send the same filters and order with each page request.
 - **Live SQLite backup trap:** Stop all app/container processes before copying `data/` so journal/WAL files stay consistent.
 
 

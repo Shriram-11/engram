@@ -16,7 +16,9 @@ from engram.storage.database import Database
 def register(app: FastAPI, database: Database) -> None:
     filter_service = ExpenseFilterService()
     analytics = ExpenseAnalyticsService(database, filter_service)
-    controller = ExpenseController(ExpenseService(database))
+    controller = ExpenseController(
+        ExpenseService(database, filter_service=filter_service)
+    )
     app.include_router(ExpenseAnalyticsController(analytics).router)
     app.include_router(controller.router)
     model = OllamaClient()

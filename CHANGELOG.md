@@ -1,5 +1,10 @@
 # Changelog
 
+## Dashboard UI.1.3 · Paginated expense history
+
+- Added `GET /api/expenses/history` with shared period, Unicode search, category, currency and amount filters. The endpoint returns bounded pages, a matching count and an opaque continuation cursor. Keyset pagination uses the UTC expense timestamp and ID in either sort direction.
+- Independent verification passed 67 backend tests, including dashboard count parity across pages, tied timestamps, pagination bounds and legacy name-only filtering. Ruff lint passed and all 39 files were already formatted. The existing Starlette/httpx deprecation warning remains.
+
 ## Dashboard UI.1.2 · Expense analytics
 
 - Added `GET /api/expenses/dashboard` with currency-specific totals, counts, daily averages, largest expenses, category spending, zero-filled local calendar trends and comparable prior-period totals. Current and comparison rows come from one SQLite read snapshot; all-time averages use the full matching data span.

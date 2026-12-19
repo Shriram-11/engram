@@ -1,7 +1,7 @@
 from datetime import date
-from typing import Literal
+from typing import Annotated, Literal
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Query
 
 from engram.domain_model.dtos.expense import (
     ExpenseHistory,
@@ -9,6 +9,10 @@ from engram.domain_model.dtos.expense import (
     ExpenseOutput,
     ExpenseStats,
     MonthlyExpenseStats,
+)
+from engram.domain_model.dtos.expense_history import (
+    ExpenseHistoryFilters,
+    ExpenseHistoryPage,
 )
 from engram.domain_model.errors import ExpenseNotFoundError
 from engram.domain_model.expense_values import Category, Currency
@@ -32,6 +36,12 @@ class ExpenseController:
             methods=["GET"],
             response_model=ExpenseHistory,
             response_model_exclude_unset=True,
+        )
+        self.router.add_api_route(
+            "/history",
+            self.history_page,
+            methods=["GET"],
+            response_model=ExpenseHistoryPage,
         )
         self.router.add_api_route(
             "/stats/overall",
@@ -74,6 +84,11 @@ class ExpenseController:
         return await self.service.history(
             start, end, category, currency, name, min_amount, max_amount, order
         )
+
+    async def history_page(
+        self, filters: Annotated[ExpenseHistoryFilters, Query()]
+    ) -> ExpenseHistoryPage:
+        return await self.service.history_page(filters)
 
     async def overall(self):
         return await self.service.stats()
