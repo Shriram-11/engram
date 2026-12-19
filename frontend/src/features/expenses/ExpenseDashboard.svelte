@@ -1,96 +1,178 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { Chart, registerables } from "chart.js";
-  import { api, type Dashboard } from "../../lib/api/client";
-  import { money, date } from "../../lib/format";
-  Chart.register(...registerables);
-  let dashboard: Dashboard | undefined = $state();
-  let error = $state("");
-  let canvas: HTMLCanvasElement;
+  import {
+    api,
+    type Dashboard,
+    type Expense,
+    type Filters,
+  } from "../../lib/api/client";
+  import { date } from "../../lib/format";
+  import DashboardOverview from "./components/DashboardOverview.svelte";
+  import ExpenseFilters from "./components/ExpenseFilters.svelte";
+  import ExpenseTable from "./components/ExpenseTable.svelte";
+  let filters: Filters = $state({ period: "this_week" }),
+    search = $state("");
+  let order: "asc" | "desc" = $state("desc");
+  let dashboard: Dashboard | null = $state(null),
+    expenses: Expense[] = $state([]);
+  let totalCount = $state(0),
+    cursor: string | null = $state(null);
+  let dashboardLoading = $state(true),
+    historyLoading = $state(true),
+    loadingMore = $state(false);
+  let dashboardError = $state(""),
+    historyError = $state("");
+  let dashboardRequest: AbortController | undefined,
+    historyRequest: AbortController | undefined;
+  let debounce: ReturnType<typeof setTimeout> | undefined;
+  async function loadDashboard() {
+    dashboardRequest?.abort();
+    const request = new AbortController();
+    dashboardRequest = request;
+    dashboardLoading = true;
+    dashboardError = "";
+    try {
+      const result = await api.dashboard(filters, request.signal);
+      if (dashboardRequest === request && !request.signal.aborted)
+        dashboard = result;
+    } catch (error) {
+      if (dashboardRequest === request && !request.signal.aborted)
+        dashboardError =
+          error instanceof Error ? error.message : "Could not load overview";
+    } finally {
+      if (dashboardRequest === request) dashboardLoading = false;
+    }
+  }
+  async function loadHistory(append = false) {
+    if (append && (!cursor || loadingMore || historyLoading)) return;
+    historyRequest?.abort();
+    const request = new AbortController();
+    historyRequest = request;
+    const next = append ? cursor : undefined;
+    historyLoading = !append;
+    loadingMore = append;
+    historyError = "";
+    try {
+      const result = await api.history(
+        { ...filters, order, cursor: next ?? undefined },
+        request.signal,
+      );
+      if (historyRequest !== request || request.signal.aborted) return;
+      if (append) {
+        const ids = new Set(expenses.map((e) => e.id));
+        expenses = [
+          ...expenses,
+          ...result.expenses.filter((e) => !ids.has(e.id)),
+        ];
+      } else expenses = result.expenses;
+      totalCount = result.total_count;
+      cursor = result.next_cursor;
+    } catch (error) {
+      if (historyRequest === request && !request.signal.aborted)
+        historyError =
+          error instanceof Error ? error.message : "Could not load expenses";
+    } finally {
+      if (historyRequest === request) {
+        historyLoading = false;
+        loadingMore = false;
+      }
+    }
+  }
+  function applyFilters(next: Filters) {
+    filters = { ...next };
+    dashboard = null;
+    expenses = [];
+    totalCount = 0;
+    cursor = null;
+    void loadDashboard();
+    void loadHistory();
+  }
+  function reset() {
+    clearTimeout(debounce);
+    search = "";
+    applyFilters({ period: "this_week" });
+  }
+  function changeSearch(value: string) {
+    search = value;
+    clearTimeout(debounce);
+    debounce = setTimeout(
+      () => applyFilters({ ...filters, search: value || undefined }),
+      250,
+    );
+  }
+  function changeOrder(value: "asc" | "desc") {
+    order = value;
+    expenses = [];
+    totalCount = 0;
+    cursor = null;
+    void loadHistory();
+  }
+  function selectCategory(category: string) {
+    applyFilters({
+      ...filters,
+      category: filters.category === category ? undefined : category,
+    });
+  }
   onMount(() => {
-    let chart: Chart | undefined;
-    let active = true;
-    api
-      .dashboard()
-      .then((data) => {
-        if (!active) return;
-        dashboard = data;
-        const first = Object.entries(data.by_currency)[0];
-        if (first && canvas)
-          chart = new Chart(canvas, {
-            type: "bar",
-            data: {
-              labels: first[1].trend.map((x) => date(x.date)),
-              datasets: [
-                {
-                  label: first[0],
-                  data: first[1].trend.map((x) => x.total_minor / 100),
-                  backgroundColor: "#3b8277",
-                  borderRadius: 4,
-                },
-              ],
-            },
-            options: {
-              responsive: true,
-              maintainAspectRatio: false,
-              plugins: { legend: { display: false } },
-              scales: { y: { beginAtZero: true } },
-            },
-          });
-      })
-      .catch((e) => {
-        if (active)
-          error = e instanceof Error ? e.message : "Could not load dashboard";
-      });
+    void loadDashboard();
+    void loadHistory();
     return () => {
-      active = false;
-      chart?.destroy();
+      clearTimeout(debounce);
+      dashboardRequest?.abort();
+      historyRequest?.abort();
     };
   });
 </script>
 
-<div class="heading">
+<div class="overview-heading">
   <div>
-    <h1>Expenses</h1>
-    <p>This week</p>
+    <h1>Overview</h1>
+    {#if dashboard?.current_period.start && dashboard.current_period.end}<p>
+        {date(dashboard.current_period.start)} – {date(
+          dashboard.current_period.end,
+        )}
+      </p>{/if}
   </div>
+  <ExpenseFilters {filters} onChange={applyFilters} onReset={reset} />
 </div>
-{#if error}<p role="alert" class="panel">
-    Could not load expenses. {error}
-  </p>{:else if !dashboard}<p role="status">
-    Loading expenses…
-  </p>{:else if !Object.keys(dashboard.by_currency).length}<div class="panel">
-    <h2>No expenses this week</h2>
-    <p>Your spending will appear here when expenses are recorded.</p>
-  </div>{:else}<div class="metrics">
-    {#each Object.entries(dashboard.by_currency) as [currency, stats]}<section
-        class="panel"
-      >
-        <span>Total spending · {currency}</span><strong
-          >{money(stats.total_minor, currency)}</strong
-        >
-      </section>
-      <section class="panel">
-        <span>Transactions · {currency}</span><strong>{stats.count}</strong>
-      </section>
-      <section class="panel">
-        <span>Daily average · {currency}</span><strong
-          >{stats.average_daily_minor === null
-            ? "—"
-            : money(stats.average_daily_minor, currency)}</strong
-        >
-      </section>
-      <section class="panel">
-        <span>Largest expense · {currency}</span><strong
-          >{stats.largest_expense
-            ? money(stats.largest_expense.amount_minor, currency)
-            : "—"}</strong
-        >
-      </section>{/each}
-  </div>{/if}
-<div class="panel chart">
-  <h2>Spending over time</h2>
-  <div class="chart-area">
-    <canvas bind:this={canvas} aria-label="Spending over time"></canvas>
-  </div>
-</div>
+<DashboardOverview
+  {dashboard}
+  loading={dashboardLoading}
+  error={dashboardError}
+  onRetry={loadDashboard}
+  onCategorySelect={selectCategory}
+/>
+<ExpenseTable
+  {expenses}
+  {totalCount}
+  {search}
+  {order}
+  loading={historyLoading}
+  {loadingMore}
+  hasMore={cursor !== null}
+  error={historyError}
+  onSearchChange={changeSearch}
+  onOrderChange={changeOrder}
+  onLoadMore={() => loadHistory(true)}
+  onRetry={() => loadHistory()}
+/>
+
+<style>
+  .overview-heading {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: 1rem;
+  }
+  h1 {
+    margin: 0;
+    font-size: 23px;
+  }
+  p {
+    margin: 5px 0 0;
+    color: var(--muted);
+    font-size: 14px;
+  }
+</style>
