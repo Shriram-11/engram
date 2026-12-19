@@ -42,7 +42,7 @@ See [Phase 0](phase-0.md) for the directory tree and setup details.
 
 ## Dashboard overhaul · before Phase 4
 
-The current priority is [the expense dashboard overhaul](dashboard-overhaul.md), beginning with UI.1.1 (shared filters and period resolution). Complete the backend endpoints and frontend milestones before expanding into additional modules.
+The current priority is [the expense dashboard overhaul](dashboard-overhaul.md). Dashboard Phase 1 (UI.1.1 through UI.1.4) is complete and independently verified. Phase 2 frontend foundation is paused for user review. Complete the dashboard milestones before expanding into additional modules.
 
 ## Phase 4 · Ideas, notes, and multiple modules
 

@@ -1,0 +1,79 @@
+{
+  "today": "2026-12-18",
+  "expenses": [
+    {"name": "Synthetic bus", "amount": "10", "category": "transport", "description": "commute", "expense_date": "2026-12-14"},
+    {"name": "Synthetic taxi", "amount": "20", "category": "transport", "description": "commute", "expense_date": "2026-12-15"},
+    {"name": "Synthetic groceries", "amount": "30", "category": "groceries", "expense_date": "2026-12-18"},
+    {"name": "Synthetic meal", "amount": "5", "currency": "USD", "category": "dining", "expense_date": "2026-12-16"},
+    {"name": "Synthetic prior bus", "amount": "15", "category": "transport", "description": "commute", "expense_date": "2026-12-07"},
+    {"name": "Synthetic prior rail", "amount": "7", "currency": "EUR", "category": "transport", "expense_date": "2026-12-11"}
+  ],
+  "cases": [
+    {
+      "name": "mixed currencies and comparable week",
+      "filters": {},
+      "source": "model",
+      "currencies": ["EUR", "INR", "USD"],
+      "allowed": {
+        "EUR.total": "No EUR expenses in the selected period.",
+        "EUR.comparison": "EUR spending fell 100.00% (EUR 7.00) compared with the prior period.",
+        "INR.total": "INR 60.00 spent across 3 expenses.",
+        "INR.comparison": "INR spending rose 300.00% (INR 45.00) compared with the prior period.",
+        "INR.top_category": "Groceries accounted for 50.00% of INR spending (INR 30.00).",
+        "INR.daily_average": "Average daily spending was INR 12.00.",
+        "INR.largest": "Largest INR expense was INR 30.00.",
+        "INR.peak": "Peak INR day (2026-12-18) totaled INR 30.00.",
+        "USD.total": "USD 5.00 spent across 1 expense.",
+        "USD.comparison": "No USD spending in the comparison period.",
+        "USD.top_category": "Dining accounted for 100.00% of USD spending (USD 5.00).",
+        "USD.daily_average": "Average daily spending was USD 1.00.",
+        "USD.largest": "Largest USD expense was USD 5.00.",
+        "USD.peak": "Peak USD day (2026-12-16) totaled USD 5.00."
+      }
+    },
+    {
+      "name": "custom and advanced filters",
+      "filters": {"period": "custom", "start": "2026-12-14", "end": "2026-12-15", "currency": "INR", "category": "transport", "min_amount": "10", "max_amount": "20", "search": "commute"},
+      "source": "model",
+      "currencies": ["INR"],
+      "allowed": {
+        "INR.total": "INR 30.00 spent across 2 expenses.",
+        "INR.comparison": "No INR spending in the comparison period.",
+        "INR.top_category": "Transport accounted for 100.00% of INR spending (INR 30.00).",
+        "INR.daily_average": "Average daily spending was INR 15.00.",
+        "INR.largest": "Largest INR expense was INR 20.00.",
+        "INR.peak": "Peak INR day (2026-12-15) totaled INR 20.00."
+      }
+    },
+    {
+      "name": "all-time with no comparison",
+      "filters": {"period": "all_time", "currency": "USD"},
+      "source": "model",
+      "currencies": ["USD"],
+      "allowed": {
+        "USD.total": "USD 5.00 spent across 1 expense.",
+        "USD.top_category": "Dining accounted for 100.00% of USD spending (USD 5.00).",
+        "USD.daily_average": "Average daily spending was USD 5.00.",
+        "USD.largest": "Largest USD expense was USD 5.00.",
+        "USD.peak": "Peak USD day (2026-12-16) totaled USD 5.00."
+      }
+    },
+    {
+      "name": "previous-only currency with two facts",
+      "filters": {"currency": "EUR"},
+      "source": "model",
+      "currencies": ["EUR"],
+      "allowed": {
+        "EUR.total": "No EUR expenses in the selected period.",
+        "EUR.comparison": "EUR spending fell 100.00% (EUR 7.00) compared with the prior period."
+      }
+    },
+    {
+      "name": "no matching expenses",
+      "filters": {"currency": "GBP", "search": "unknown"},
+      "source": "empty",
+      "currencies": [],
+      "allowed": {}
+    }
+  ]
+}

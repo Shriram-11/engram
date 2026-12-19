@@ -13,6 +13,7 @@ Strictly **what is where** and **what was learned**. Read this before grepping o
 | `module/expenses.py` | Expense feature wiring | `register()` |
 | `controllers/expenses.py` | `/api/expenses` HTTP endpoints | `ExpenseController` |
 | `controllers/expense_analytics.py` | `/api/expenses/dashboard` HTTP endpoint | `ExpenseAnalyticsController` |
+| `controllers/expense_insights.py` | `/api/expenses/insights` HTTP endpoint | `ExpenseInsightsController` |
 | `controllers/errors.py` | Domain error -> HTTP status mapping | `register_exception_handlers()` |
 | `services/expenses.py` | Expense rules, transactions, stats, DTO mapping | `ExpenseService` |
 | `domain_model/models/expense.py` | SQLAlchemy `expenses` table | `Base`, `Expense` |
@@ -23,6 +24,8 @@ Strictly **what is where** and **what was learned**. Read this before grepping o
 | `services/expense_filters.py` | Period resolution and shared filter validation | `ExpenseFilterService.resolve()` |
 | `services/expense_analytics.py` | Per-currency dashboard metrics and comparisons | `ExpenseAnalyticsService.dashboard()` |
 | `domain_model/dtos/expense_dashboard.py` | Dashboard response, currency statistics, and trend buckets | `ExpenseDashboard`, `DashboardCurrencyStats`, `ExpenseTrendBucket` |
+| `services/expense_insights.py` | Deterministic expense facts and Ollama selection with fallback | `ExpenseInsightsService.insights()` |
+| `domain_model/dtos/expense_insights.py` | Insight bullets, response source, model evidence selection | `ExpenseInsights`, `ExpenseInsightBullet`, `InsightSelection` |
 | `domain_model/repositories/expense.py` | Async expense queries | `ExpenseRepository` |
 | `domain_model/expense_values.py` | Enums, minor units, timezone helpers | `LOCAL`, `Category`, `Currency`, `minor_units()`, `utc_text()` |
 | `domain_model/errors.py` | Domain exceptions | `ExpenseValidationError`, `ExpenseNotFoundError` |
@@ -42,13 +45,15 @@ Strictly **what is where** and **what was learned**. Read this before grepping o
 | `backend/tests/test_expense_filters.py` | Fixed-clock periods, inclusive local date bounds and Unicode search | `ExpenseFilterService`, `ExpenseRepository` |
 | `backend/tests/test_expense_dashboard.py` | Dashboard API, metrics, comparisons, read snapshot, and trend granularity | `ExpenseAnalyticsService`, async ASGI |
 | `backend/tests/test_expense_history.py` | History API, filters, cursor pagination, legacy history and dashboard parity | Async ASGI |
+| `backend/tests/test_expense_insights.py` | Insight grounding, privacy of expense text, model failures and endpoint validation | Fake Ollama + async ASGI |
+| `backend/eval/insights-v1.json`, `backend/eval/run_insights.py` | Fixed-date local Ollama insight selection evaluation | Run with `uv run --locked --project backend python backend/eval/run_insights.py` |
 | `backend/pyproject.toml` | Python deps & Ruff config | Python `>=3.11`, Ruff `E4, E7, E9, F, I` |
 | `Dockerfile`, `compose.yaml` | Container build & local deployment | `./data:/data`, configurable `PYTHON_VERSION` |
 
 ## Feature Map
 
 - **Expenses UI (`/`):** Served by `main.py:index()`. Key IDs: `#expense-form`, `#form-title`, `#save`, `#cancel`, `#form-message`, `#filters`, `#clear`, `#summary`, `#list-message`, `#list`, `#overall`, `#month`, `#monthly`.
-- **Expenses API (`/api/expenses`):** `POST /`, `GET /`, `GET /dashboard`, `GET /history`, `GET /stats/overall`, `GET /stats/month/{month}`, `GET /{id}`, `PUT /{id}`, `DELETE /{id}`.
+- **Expenses API (`/api/expenses`):** `POST /`, `GET /`, `GET /dashboard`, `GET /history`, `POST /insights`, `GET /stats/overall`, `GET /stats/month/{month}`, `GET /{id}`, `PUT /{id}`, `DELETE /{id}`.
 - **Health (`/health`):** `GET /health` -> `{"status": "ok"}`.
 
 ## What Was Learned (Gotchas)
@@ -61,6 +66,8 @@ Strictly **what is where** and **what was learned**. Read this before grepping o
 - **Dashboard filters:** `ExpenseFilterService.resolve()` returns inclusive local date periods and exclusive UTC repository query bounds for current/comparison periods. `ExpenseRepository.history_select()` shares predicates; `search` matches name or description, while the legacy `name` filter matches name only.
 - **Dashboard metrics:** Current and comparison rows share an explicit SQLite read transaction. Average daily spending uses inclusive period days (for all-time, earliest through latest matching date across currencies). Trend buckets use local calendar days up to 31 days, months up to 1,830 days, and years for longer ranges. Empty buckets are zero-filled; comparison amounts are omitted for all-time.
 - **Paginated history:** `GET /api/expenses/history` uses shared filters plus `order`, `limit` (default 50, maximum 100), and optional opaque `cursor`. The response provides `expenses`, `total_count` before the cursor, and nullable `next_cursor`. The count and page share a SQLite read snapshot; cursor ordering uses `(expense_date, id)` to handle equal timestamps deterministically. Send the same filters and order with each page request.
+- **Dashboard insights:** `POST /api/expenses/insights` accepts `ExpenseFilters` as JSON and returns `source` (`model`, `fallback`, or `empty`) and `bullets` (`evidence_id`, `text`). Analytics produces the filtered figures, and Ollama receives only server-rendered facts and selects their IDs. Unknown IDs, duplicates, invalid counts and model failures use the deterministic order. Empty results skip Ollama.
+- **Insights eval:** `qwen2.5:3b` digest `357c53fb659c`, Q4_K_M, 3.1B parameters, 1.9 GB disk and 2.2 GB Ollama GPU allocation (100% GPU, 4096 context). Five synthetic cases passed 25/25 source, cardinality, uniqueness, grounding and currency checks. Cold model case 7.94 s, warm 0.78–0.97 s. RTX 4060 Laptop GPU sampled at 922 MiB used unloaded and 3,042 MiB loaded of 8,188 MiB. The dataset measures only this synthetic selection baseline.
 - **Live SQLite backup trap:** Stop all app/container processes before copying `data/` so journal/WAL files stay consistent.
 
 

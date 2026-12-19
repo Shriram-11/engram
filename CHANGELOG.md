@@ -1,5 +1,12 @@
 # Changelog
 
+## Dashboard UI.1.4 · Grounded expense insights
+
+- Added `POST /api/expenses/insights`, which shares filtered analytics with the dashboard. Ollama selects evidence IDs for short, server-rendered currency-specific facts. Unavailable or invalid model responses return grounded fallback facts. Empty results bypass Ollama; raw expense names, descriptions and search text stay outside the model prompt.
+- Independent verification passed 77 backend tests, Ruff lint, formatting (44 files), and `git diff --check`. The existing Starlette/httpx deprecation warning remains.
+- The versioned synthetic insight eval independently passed 25/25 checks and 5/5 cases on local `qwen2.5:3b` Q4_K_M, digest `357c53fb659c`, 1.9 GB disk and 2.2 GB Ollama GPU allocation. Implementation cold request 7.94 s, independent warm requests 0.69–1.25 s and the empty case 0 s. GPU usage sampled at 922 MiB unloaded and 3,042 MiB loaded. This small dataset measures the synthetic selection baseline.
+- Dashboard Phase 1 backend milestones are complete and verified. Phase 2 frontend foundation is paused for user review.
+
 ## Dashboard UI.1.3 · Paginated expense history
 
 - Added `GET /api/expenses/history` with shared period, Unicode search, category, currency and amount filters. The endpoint returns bounded pages, a matching count and an opaque continuation cursor. Keyset pagination uses the UTC expense timestamp and ID in either sort direction.
