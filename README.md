@@ -9,7 +9,7 @@ Build a local-first assistant that captures and retrieves personal information t
 - [Development roadmap](docs/roadmap.md) breaks the product into independently verifiable milestones.
 - [AGENTS.md](AGENTS.md) defines how coding assistants should work in this repository.
 
-Engram keeps the Svelte browser application in `frontend/` and the FastAPI application in `backend/`. The expense dashboard uses the backend's HTTP API for metrics, history, insights and conversation.
+Engram keeps the Svelte browser application in `frontend/` and the FastAPI application in `backend/`. Overview, Expenses and Income use the backend HTTP API for financial summaries, ledgers, insights and conversation.
 
 The backend uses async FastAPI controller methods, Pydantic DTOs, service classes and SQLAlchemy ORM repositories, with features assembled in `module/`. Services own transactions; async SQLite access uses aiosqlite. Existing SQLite migrations remain in `storage/`. All records live in one local SQLite database; later search uses FTS5 and, when needed, a SQLite vector extension. AI tools will call the same services through an in-process registry. MCP is optional for external hosts.
 
@@ -44,7 +44,15 @@ Data defaults to the ignored `data/engram.db`; set `ENGRAM_DB_PATH` to choose an
 
 The API accepts an ISO date (midnight Asia/Kolkata) or a timezone-aware datetime and stores UTC. Date filters include the entire local day. The browser edits dates; changing other fields preserves an existing timestamp. History supports name substring, category, currency, inclusive amount and date ranges, and date order. Overall and selected-month statistics use Kolkata calendar months. Averages round half up to the nearest minor unit. Empty groups have no average or extrema; a missing previous month has no percentage change. Selected months with prior spending but no current spending report zero and a -100% change.
 
-On first startup after upgrading, schema version 1 is migrated atomically. IDs and descriptions survive; names use the description or original category. Known category aliases are mapped to fixed categories; other values become `other`, and every original category is retained in `legacy_category`. Back up the database before upgrading.
+### Finance overview and income
+
+Overview defaults to this month and combines manual income with expenses. Expenses defaults to this week. Add, edit or delete income on the Income page using its source, date, currency, amount and optional description. Record investments using the investment expense category. The overview excludes investments from spending and calculates remaining as income minus spending minus invested. Remaining may be negative. Percentages are unavailable without income, and each currency is calculated separately. Portfolio values and bank balances are outside the current scope.
+
+The [finance overview concept](plans/finance-overview-concept.png) is an illustrative design reference. The live interface provides Overview, Expenses and Income.
+
+Schema version 4 upgrades version 3 atomically, retaining expense rows and their issued-ID high-water mark and adding the income ledger. Back up before upgrading.
+
+On first startup after upgrading from version 1, the database is migrated atomically. IDs and descriptions survive; names use the description or original category. Known category aliases are mapped to fixed categories; other values become `other`, and every original category is retained in `legacy_category`. Back up the database before upgrading.
 
 ## Docker Compose
 

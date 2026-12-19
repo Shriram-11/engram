@@ -1,5 +1,13 @@
 # Changelog
 
+## Finance overview and income
+
+- Added manual income CRUD and an investment expense category. Finance overview calculates income, spending, invested and remaining by currency, with cash-flow trends, spending breakdown and recent activity.
+- Schema v4 migrates v3 expenses atomically and preserves issued-ID high water. Existing expense APIs remain available.
+- Backend verification passed 89 tests and Ruff lint and formatting (55 files). The existing Starlette/httpx deprecation warning remains. Synthetic capture evaluation on `qwen2.5:3b` passed 44/44 checks and 7/7 cases.
+- Svelte check passed with 0 errors and warnings and the production build passed. Final browser regression was not run. User visual and functional review is pending.
+- Live deployment verified a stopped data-directory backup and its hash, schema v3 to v4, preserved expense count and the new incomes table. SQLite quick_check returned ok before and after. GET /health, /, /api/finance/overview and /api/incomes returned 200 on localhost.
+
 ## Dashboard UI polish
 
 - Refined dark and light themes with cool graphite and periwinkle, matching favicon, shared button styles, clearer header actions, quieter table actions, active filter indication and cancel/apply controls. Metrics use tabular numbers.

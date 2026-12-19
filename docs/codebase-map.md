@@ -10,6 +10,11 @@ Strictly **what is where** and **what was learned**. Read this before grepping o
 |---|---|---|
 | `main.py` | App factory, lifespan, `/health`, static `/` | `create_app()`, `app` |
 | `config.py` | DB path lookup (`ENGRAM_DB_PATH`) | `database_path()`, `DEFAULT_DB` |
+| `module/finance.py` | Income and finance overview registration | `register()` |
+| `controllers/income.py`, `controllers/finance_analytics.py` | Income CRUD and finance overview HTTP endpoints | `IncomeController`, `FinanceAnalyticsController` |
+| `services/income.py`, `services/finance_analytics.py` | Income transactions and currency-separated allocation analytics | `IncomeService`, `FinanceAnalyticsService` |
+| `domain_model/dtos/income.py`, `domain_model/dtos/finance_overview.py` | Income, filter and overview contracts | `IncomeInput`, `FinanceFilters`, `FinanceOverview` |
+| `domain_model/models/income.py`, `domain_model/repositories/income.py` | Async income persistence | `Income`, `IncomeRepository` |
 | `module/expenses.py` | Expense feature wiring | `register()` |
 | `controllers/expenses.py` | `/api/expenses` HTTP endpoints | `ExpenseController` |
 | `controllers/expense_analytics.py` | `/api/expenses/dashboard` HTTP endpoint | `ExpenseAnalyticsController` |
@@ -40,6 +45,9 @@ Strictly **what is where** and **what was learned**. Read this before grepping o
 | `frontend/src/lib/api/client.ts` | Typed HTTP client | Relative API paths, request errors and response types |
 | `frontend/src/lib/components/` | Shared UI | `AppShell`, `Dialog`, `SearchInput` |
 | `frontend/src/lib/styles/global.css`, `src/lib/format.ts` | Shared tokens and formatting | Component styles stay in Svelte files |
+| `frontend/src/features/finance/` | Overview composition and charts | `FinanceOverview`, `FinanceMetricCards`, `CashFlowChart`, `SpendingBreakdown`, `RecentTransactions`, `IncomeAllocation` |
+| `frontend/src/features/income/` | Manual income page and dialogs | `IncomePage`, `IncomeFormDialog`, `DeleteIncomeDialog` |
+| `frontend/src/lib/components/PeriodCurrencyFilters.svelte` | Shared period and currency controls | Used by finance pages |
 | `frontend/src/features/expenses/ExpenseDashboard.svelte` | Dashboard composition | Shared filters, requests, pagination, refresh and cancellation |
 | `frontend/src/features/expenses/components/` | Dashboard UI | `DashboardOverview`, `MetricCard`, `SpendingTrend`, `CategoryBreakdown`, `ExpenseFilters`, `ExpenseTable`, `InsightsPanel`, `ExpenseFormDialog`, `DeleteExpenseDialog` |
 | `frontend/src/features/conversation/` | Chat drawer and structured results | `ChatDrawer`, `ConversationResult` |
@@ -57,15 +65,21 @@ Strictly **what is where** and **what was learned**. Read this before grepping o
 
 ## Feature Map
 
+- **Finance UI (`/`):** Overview, Expenses and Income navigation. Overview defaults to this month, Expenses to this week. Sidebar actions follow the active page.
+- **Income API:** `GET /api/incomes`, `POST /api/incomes`, `GET /api/incomes/{id}`, `PUT /api/incomes/{id}`, `DELETE /api/incomes/{id}`.
+- **Finance overview API:** `GET /api/finance/overview` returns currency-separated income, spending, investment and remaining amounts, allocation percentages, trends and recent activity.
 - **Expenses UI (`/`):** Served by `main.py:index()` from `frontend/dist`; assets use `/static`. The overview, table and insights share applied filters. Add/edit/delete and chat open on demand.
 - **Expenses API (`/api/expenses`):** `POST /`, `GET /`, `GET /dashboard`, `GET /history`, `POST /insights`, `GET /stats/overall`, `GET /stats/month/{month}`, `GET /{id}`, `PUT /{id}`, `DELETE /{id}`.
 - **Health (`/health`):** `GET /health` -> `{"status": "ok"}`.
 
 ## What Was Learned (Gotchas)
 
+- **Finance allocation:** Investment is an expense category. Overview spending excludes it; remaining is income minus spending minus invested and may be negative. Zero income yields null percentages. Currencies are never converted. Overview reads both ledgers in one SQLite snapshot.
+- **Finance presentation:** The local Geist and Geist Mono fonts and pinned `@lucide/svelte` support the workspace UI. The concept image at `plans/finance-overview-concept.png` uses illustrative data. Ideas and Notes are future concepts.
+
 - **Import-time app init:** `main.py` instantiates `app = create_app()` on import; `conftest.py` sets `ENGRAM_DB_PATH` before collection and per test so tests never touch `data/engram.db`.
 - **Dual `casefold` UDF:** Both `storage/database.py` (`aiosqlite`) and `storage/sqlite.py` (`sqlite3`) register Python `str.casefold` on connect for Unicode substring filtering.
-- **Migration schema (`user_version = 3`):** `storage/sqlite.py` uses `BEGIN IMMEDIATE` + `PRAGMA user_version` (not Alembic). v1 -> v2 maps category aliases, defaults unknown ones to `other`, and preserves the original in `legacy_category`.
+- **Migration schema (`user_version = 4`):** `storage/sqlite.py` uses `BEGIN IMMEDIATE` + `PRAGMA user_version` (not Alembic). v1 -> v2 maps category aliases, defaults unknown ones to `other`, and preserves the original in `legacy_category`. v3 -> v4 adds income and preserves expense rows and the AUTOINCREMENT high-water mark atomically.
 - **Kolkata dates & edit preservation:** Date-only inputs mean midnight `Asia/Kolkata` (`tzdata` needed on Windows) stored as UTC `Z`. `ExpenseFormDialog.svelte` preserves the original timestamp when the local day is unchanged.
 - **Frontend build:** FastAPI returns 503 at `/` when `frontend/dist/index.html` is absent. Build with Bun before serving; the Dockerfile builds assets in a Bun stage.
 - **Async UI:** Dashboard, history and insights requests are independently cancelled when filters change. History cursors must be used with the same filters and order.

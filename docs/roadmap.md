@@ -44,6 +44,12 @@ See [Phase 0](phase-0.md) for the directory tree and setup details.
 
 [The expense dashboard overhaul](dashboard-overhaul.md) has completed backend and frontend implementation (UI.1.1 through UI.5). Final user visual and functional review is pending. Additional interactive polish checks were waived; the Docker engine was unavailable for the new frontend container build and run. Review the dashboard before expanding into additional modules.
 
+## Finance overview · extension delivered
+
+Overview, Expenses and Income navigation, manual income CRUD, investment categorization and currency-separated allocation analytics are implemented. Overview defaults to this month and Expenses to this week. User visual and functional review remains pending. Ideas and Notes remain future milestones.
+
+See the [finance concept reference](../plans/finance-overview-concept.png) and [design notes](../plans/finance-overview-concept.md).
+
 ## Phase 4 · Ideas, notes, and multiple modules
 
 **Agent architecture note (before 4.1):** Evaluate centralizing the conversational agent around a shared system prompt, registered tools with argument schemas, and conversation context for follow-up questions. Keep domain validation and write confirmation in application services. Use the existing expense evaluations to check the transition before adding more modules.

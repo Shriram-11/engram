@@ -78,6 +78,12 @@ UI.3 commit `18373ba` passed Svelte check, build and backend gates (77 tests). H
 
 UI.4–5 commit `55a8d9d` implemented add/edit/delete dialogs, timestamp preservation, chat previews and confirmation/cancellation, the insights sidebar, revision refresh and shared filters, responsive layout and a local favicon. Final Svelte check reported 0 errors and 0 warnings; production build passed (140 modules, 283.32 kB JS). Frontend implementation is complete; final visual and functional review is pending with the user.
 
+## Finance overview extension
+
+The finance workspace adds Overview and Income alongside Expenses. Overview shows currency-separated allocation, grouped cash flow, spending breakdown and recent transactions. Investments are recorded as expenses in the investment category. Income is entered manually. Remaining equals income minus spending minus invested and may be negative. Percentages are unavailable without income.
+
+The [concept image](../plans/finance-overview-concept.png) is illustrative. The live navigation contains Overview, Expenses and Income. Live deployment verified the stopped data-directory backup and hash, v3 to v4 migration with expense count preserved and the incomes table present, and SQLite quick_check before and after. Localhost health, app, finance overview and income endpoints returned 200. Final user visual and functional review is pending.
+
 ## Implementation workflow
 
 The primary maintainer coordinates each phase, defines shared contracts, and reviews integration. Use lighter-model implementation agents for independent tasks with clear file ownership. Use a separate verification agent for test evidence and review. For example, after the filter contract is established, dashboard analytics and paginated history can be developed in parallel. Once the frontend foundation is ready, charts, the expense table, and dialogs/drawers can be delegated independently against the same component and API contracts.
