@@ -46,7 +46,7 @@
 <AppShell>
   {#snippet actions()}
     <button
-      class="theme"
+      class="theme btn-ghost"
       onclick={toggleTheme}
       aria-label={theme === "dark"
         ? "Switch to light theme"
@@ -56,14 +56,14 @@
         : "Switch to dark theme"}>{theme === "dark" ? "Light" : "Dark"}</button
     >
     <button
-      class="chat"
+      class="chat btn-ghost"
       onclick={() => {
         status = "";
         overlay = "chat";
       }}>Chat</button
     >
     <button
-      class="add"
+      class="add btn-primary"
       onclick={() => {
         status = "";
         selected = null;

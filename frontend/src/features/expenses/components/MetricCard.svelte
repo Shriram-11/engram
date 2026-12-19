@@ -28,6 +28,7 @@
   strong {
     display: block;
     font-size: 1.35rem;
+    font-variant-numeric: tabular-nums;
     margin: 6px 0;
     color: var(--text);
     overflow-wrap: anywhere;

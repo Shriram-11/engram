@@ -87,3 +87,7 @@ Close each milestone with observed checks, unresolved items, codebase-map update
 ### Theme refinement
 
 Semantic CSS tokens cover the dashboard and native controls. The header toggle persists the selected theme in localStorage under `engram-theme`; Chart.js colors follow the active theme. Svelte check reported 0 errors and warnings, the production build passed, and the existing service returned HTTP 200 on refresh of `/`. No additional browser verification was performed.
+
+### UI polish
+
+The dark and light palettes use cool graphite and periwinkle. Shared primary, ghost and destructive button styles establish action hierarchy. Table actions align right, filters show active state with cancel/apply controls, and metrics use tabular numbers. The favicon matches the palette. Svelte check and production build passed; the live root returned HTTP 200.

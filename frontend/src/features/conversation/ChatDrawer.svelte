@@ -201,12 +201,17 @@
       {/each}
       {#if pending}
         <div class="confirmation">
-          <button type="button" disabled={busy} onclick={() => confirm(true)}
-            >Cancel</button
+          <button
+            class="btn-ghost"
+            type="button"
+            disabled={busy}
+            onclick={() => confirm(true)}>Cancel</button
           >
           <button
             type="button"
             class="primary"
+            class:btn-primary={pending.tool !== "delete"}
+            class:btn-danger={pending.tool === "delete"}
             class:danger={pending.tool === "delete"}
             disabled={busy}
             onclick={() => confirm(false)}
@@ -239,8 +244,10 @@
             ? "Sending another request cancels this preview."
             : "Shift + Enter for a new line"}
         </p>
-        <button type="submit" class="primary" disabled={busy || !text.trim()}
-          >Send</button
+        <button
+          type="submit"
+          class="primary btn-primary"
+          disabled={busy || !text.trim()}>Send</button
         >
       </div>
     </form>

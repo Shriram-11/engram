@@ -110,8 +110,9 @@
     >
     {#if error}<p class="error" role="alert">{error}</p>{/if}
     <div class="actions">
-      <button type="button" onclick={onClose} disabled={busy}>Cancel</button
-      ><button class="primary" type="submit" disabled={busy}
+      <button class="btn-ghost" type="button" onclick={onClose} disabled={busy}
+        >Cancel</button
+      ><button class="primary btn-primary" type="submit" disabled={busy}
         >{busy ? "Saving…" : "Save expense"}</button
       >
     </div>

@@ -1,5 +1,10 @@
 # Changelog
 
+## Dashboard UI polish
+
+- Refined dark and light themes with cool graphite and periwinkle, matching favicon, shared button styles, clearer header actions, quieter table actions, active filter indication and cancel/apply controls. Metrics use tabular numbers.
+- Svelte check passed with 0 errors and warnings, production build passed, and the live root returned HTTP 200.
+
 ## Dashboard theme refinement
 
 - Default to a matte dark palette with a header toggle for light mode. Persist the choice in localStorage as `engram-theme`; charts and native controls follow the active theme.

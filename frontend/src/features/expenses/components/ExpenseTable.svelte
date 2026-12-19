@@ -79,7 +79,7 @@
         ><tr
           ><th>Date</th><th>Expense</th><th>Category</th><th class="amount"
             >Amount</th
-          >{#if onEdit || onDelete}<th>Actions</th>{/if}</tr
+          >{#if onEdit || onDelete}<th class="actions">Actions</th>{/if}</tr
         ></thead
       ><tbody
         >{#each expenses as expense (expense.id)}<tr
@@ -95,9 +95,11 @@
               >{money(expense.amount_minor, expense.currency)}</td
             >{#if onEdit || onDelete}<td class="actions"
                 >{#if onEdit}<button
+                    class="btn-ghost"
                     onclick={() => onEdit?.(expense)}
                     aria-label={`Edit ${expense.name}`}>Edit</button
                   >{/if}{#if onDelete}<button
+                    class="btn-ghost delete-action"
                     onclick={() => onDelete?.(expense)}
                     aria-label={`Delete ${expense.name}`}>Delete</button
                   >{/if}</td
@@ -197,6 +199,13 @@
   }
   .actions {
     white-space: nowrap;
+    text-align: right;
+  }
+  tbody tr:hover {
+    background: var(--elevated);
+  }
+  .actions .delete-action {
+    color: var(--danger);
   }
   .actions button {
     padding: 4px 7px;

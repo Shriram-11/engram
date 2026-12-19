@@ -103,13 +103,14 @@
         ><option value="custom">Custom dates</option></select
       ></label
     ><button
+      class:active={count > 0}
       bind:this={filterButton}
       aria-expanded={open}
       aria-controls="expense-filter-panel"
       onclick={() => (open ? (open = false) : show())}
       >Filters{count ? ` (${count})` : ""}</button
     >{#if count || (filters.period && filters.period !== "this_week") || filters.search}<button
-        class="reset"
+        class="reset btn-ghost"
         onclick={reset}>Reset</button
       >{/if}
   </div>
@@ -124,6 +125,7 @@
       <div class="panel-heading">
         <strong>Filter expenses</strong><button
           type="button"
+          class="btn-ghost"
           aria-label="Close filters"
           onclick={() => (open = false)}>×</button
         >
@@ -174,10 +176,14 @@
       </div>
       {#if error}<p role="alert">{error}</p>{/if}
       <div class="footer">
-        <button type="button" onclick={reset}>Reset</button><button
-          class="apply"
-          type="submit">Apply filters</button
-        >
+        <button
+          class="btn-ghost"
+          type="button"
+          onclick={() => {
+            open = false;
+            filterButton?.focus();
+          }}>Cancel</button
+        ><button class="apply btn-primary" type="submit">Apply filters</button>
       </div>
     </form>{/if}
 </div>
@@ -192,6 +198,10 @@
     display: flex;
     align-items: center;
     gap: 8px;
+  }
+  .active {
+    border-color: var(--accent);
+    color: var(--accent);
   }
   .reset {
     border: 0;

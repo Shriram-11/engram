@@ -98,3 +98,5 @@ Strictly **what is where** and **what was learned**. Read this before grepping o
 - `backend/eval/conversation-v1.json` / `run_conversation.py`: disposable seeded fixed-clock model evaluation. Qwen 2.5 3B Q4_K_M local run: 26/26 checks and 8/8 exact synthetic cases, warm 0.58–1.88 seconds; this small dataset does not establish general reliability.
 
 **Dashboard theme:** Semantic CSS variables supply component colors and native color scheme. The header theme toggle stores the selection in localStorage as `engram-theme`; Chart.js colors follow the active theme. Dark is the default.
+
+- **Dashboard styling:** Shared primary, ghost and destructive button styles and theme tokens keep dashboard actions consistent across dark and light modes.

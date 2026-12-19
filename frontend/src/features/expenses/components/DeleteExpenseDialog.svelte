@@ -34,9 +34,13 @@
   </p>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   <div class="actions">
-    <button type="button" onclick={onClose} disabled={busy}>Cancel</button
-    ><button class="delete" type="button" onclick={remove} disabled={busy}
-      >{busy ? "Deleting…" : "Delete expense"}</button
+    <button class="btn-ghost" type="button" onclick={onClose} disabled={busy}
+      >Cancel</button
+    ><button
+      class="delete btn-danger"
+      type="button"
+      onclick={remove}
+      disabled={busy}>{busy ? "Deleting…" : "Delete expense"}</button
     >
   </div>
 </Dialog>
