@@ -44,9 +44,12 @@ Target engineering standards for Engram, following an **inverted trust pyramid**
 
 ## 5. Frontend (`frontend/`)
 
-- **Single HTTP client:** Route all backend calls through one `request()` helper in `frontend/app.js` using relative `/api/...` paths.
-- **XSS prevention:** Construct DOM elements with `document.createElement` and `.textContent`; never assign untrusted strings to `innerHTML`.
-- **Request safety:** Disable submit buttons while requests are in-flight and render API/validation errors in accessible status/alert regions.
+- **Svelte and TypeScript:** Compose feature components in `src/features/`; keep shared UI in `src/lib/components/`. Type API data and component inputs. Keep local interaction state in components and shared filters and refresh state in the dashboard.
+- **Styles:** Use component scoped CSS and shared tokens in `src/lib/styles/global.css`.
+- **Single HTTP client:** Route backend calls through `src/lib/api/client.ts` using relative `/api/...` paths.
+- **XSS prevention:** Use Svelte text interpolation; never render untrusted content with `{@html}`.
+- **Request safety:** Disable submit buttons while requests are in flight, discard stale asynchronous responses, and render errors in accessible status/alert regions.
+- **Frontend gates:** Run `bun run check` and `bun run build` from `frontend/`.
 
 ## 6. Comments, Tests & Mechanical Enforcement
 

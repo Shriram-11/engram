@@ -36,9 +36,14 @@ Strictly **what is where** and **what was learned**. Read this before grepping o
 
 | Path | Responsibility | Notes |
 |---|---|---|
-| `frontend/index.html` | Single-page expense UI | Form (`#expense-form`), filters (`#filters`), list (`#list`), insights (`#overall`, `#monthly`) |
-| `frontend/app.js` | Browser API client & DOM updates | Calls `/api/expenses` via `request()` |
-| `frontend/style.css` | Layout & styles | Served at `/static/style.css` |
+| `frontend/index.html`, `src/main.ts`, `src/App.svelte` | Browser entry and overlay composition | Mounts the app; expense mutations increment the refresh revision |
+| `frontend/src/lib/api/client.ts` | Typed HTTP client | Relative API paths, request errors and response types |
+| `frontend/src/lib/components/` | Shared UI | `AppShell`, `Dialog`, `SearchInput` |
+| `frontend/src/lib/styles/global.css`, `src/lib/format.ts` | Shared tokens and formatting | Component styles stay in Svelte files |
+| `frontend/src/features/expenses/ExpenseDashboard.svelte` | Dashboard composition | Shared filters, requests, pagination, refresh and cancellation |
+| `frontend/src/features/expenses/components/` | Dashboard UI | `DashboardOverview`, `MetricCard`, `SpendingTrend`, `CategoryBreakdown`, `ExpenseFilters`, `ExpenseTable`, `InsightsPanel`, `ExpenseFormDialog`, `DeleteExpenseDialog` |
+| `frontend/src/features/conversation/` | Chat drawer and structured results | `ChatDrawer`, `ConversationResult` |
+| `frontend/vite.config.ts`, `frontend/package.json`, `frontend/bun.lock` | Build and dependency configuration | Vite builds to `dist/`; dev server proxies `/api` to port 8000 |
 | `backend/tests/conftest.py` | Per-collection & per-test DB isolation | Sets temp `ENGRAM_DB_PATH` |
 | `backend/tests/test_health.py` | `/health` check | `TestClient` |
 | `backend/tests/test_expenses.py` | CRUD, filters, stats, migrations, boundaries | `TestClient` + direct `ExpenseService` |
@@ -52,7 +57,7 @@ Strictly **what is where** and **what was learned**. Read this before grepping o
 
 ## Feature Map
 
-- **Expenses UI (`/`):** Served by `main.py:index()`. Key IDs: `#expense-form`, `#form-title`, `#save`, `#cancel`, `#form-message`, `#filters`, `#clear`, `#summary`, `#list-message`, `#list`, `#overall`, `#month`, `#monthly`.
+- **Expenses UI (`/`):** Served by `main.py:index()` from `frontend/dist`; assets use `/static`. The overview, table and insights share applied filters. Add/edit/delete and chat open on demand.
 - **Expenses API (`/api/expenses`):** `POST /`, `GET /`, `GET /dashboard`, `GET /history`, `POST /insights`, `GET /stats/overall`, `GET /stats/month/{month}`, `GET /{id}`, `PUT /{id}`, `DELETE /{id}`.
 - **Health (`/health`):** `GET /health` -> `{"status": "ok"}`.
 
@@ -61,7 +66,9 @@ Strictly **what is where** and **what was learned**. Read this before grepping o
 - **Import-time app init:** `main.py` instantiates `app = create_app()` on import; `conftest.py` sets `ENGRAM_DB_PATH` before collection and per test so tests never touch `data/engram.db`.
 - **Dual `casefold` UDF:** Both `storage/database.py` (`aiosqlite`) and `storage/sqlite.py` (`sqlite3`) register Python `str.casefold` on connect for Unicode substring filtering.
 - **Migration schema (`user_version = 3`):** `storage/sqlite.py` uses `BEGIN IMMEDIATE` + `PRAGMA user_version` (not Alembic). v1 -> v2 maps category aliases, defaults unknown ones to `other`, and preserves the original in `legacy_category`.
-- **Kolkata dates & edit preservation:** Date-only inputs mean midnight `Asia/Kolkata` (`tzdata` needed on Windows) stored as UTC `Z`. `frontend/app.js` resends `originalDate` when editing without changing the local day.
+- **Kolkata dates & edit preservation:** Date-only inputs mean midnight `Asia/Kolkata` (`tzdata` needed on Windows) stored as UTC `Z`. `ExpenseFormDialog.svelte` preserves the original timestamp when the local day is unchanged.
+- **Frontend build:** FastAPI returns 503 at `/` when `frontend/dist/index.html` is absent. Build with Bun before serving; the Dockerfile builds assets in a Bun stage.
+- **Async UI:** Dashboard, history and insights requests are independently cancelled when filters change. History cursors must be used with the same filters and order.
 - **Stats edge cases:** `response_model_exclude_unset=True` omits monthly delta keys from overall stats. A month with zero spend after a non-zero previous month returns `total_minor: 0` and `delta_percent: -100.0`.
 - **Dashboard filters:** `ExpenseFilterService.resolve()` returns inclusive local date periods and exclusive UTC repository query bounds for current/comparison periods. `ExpenseRepository.history_select()` shares predicates; `search` matches name or description, while the legacy `name` filter matches name only.
 - **Dashboard metrics:** Current and comparison rows share an explicit SQLite read transaction. Average daily spending uses inclusive period days (for all-time, earliest through latest matching date across currencies). Trend buckets use local calendar days up to 31 days, months up to 1,830 days, and years for longer ranges. Empty buckets are zero-filled; comparison amounts are omitted for all-time.

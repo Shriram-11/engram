@@ -4,7 +4,7 @@ Read **only** the doc needed for the current task (progressive disclosure — do
 
 | Need | Read | Contents |
 |---|---|---|
-| Locate files, routes, UI selectors, or gotchas | [codebase-map.md](codebase-map.md) | What lives where, request flow, feature map, learned invariants |
+| Locate files, routes, UI components, or gotchas | [codebase-map.md](codebase-map.md) | What lives where, request flow, feature map, learned invariants |
 | Write or review code | [coding-standards.md](coding-standards.md) | Layer boundaries, FastAPI/SQLAlchemy/SQLite/JS standards, verification gates |
 | Check active milestone & acceptance criteria | [roadmap.md](roadmap.md) | Phase-by-phase outcomes and completion checks |
 | Plan the expense dashboard overhaul | [dashboard-overhaul.md](dashboard-overhaul.md) | Endpoint milestones, UI direction, component structure and implementation phases |

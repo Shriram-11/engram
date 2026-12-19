@@ -9,7 +9,7 @@ Build a local-first assistant that captures and retrieves personal information t
 - [Development roadmap](docs/roadmap.md) breaks the product into independently verifiable milestones.
 - [AGENTS.md](AGENTS.md) defines how coding assistants should work in this repository.
 
-Engram keeps the browser application in `frontend/` and the FastAPI application in `backend/`. The frontend uses the backend's HTTP API. Phase 1 provides manual expense tracking through the local API and browser interface.
+Engram keeps the Svelte browser application in `frontend/` and the FastAPI application in `backend/`. The expense dashboard uses the backend's HTTP API for metrics, history, insights and conversation.
 
 The backend uses async FastAPI controller methods, Pydantic DTOs, service classes and SQLAlchemy ORM repositories, with features assembled in `module/`. Services own transactions; async SQLite access uses aiosqlite. Existing SQLite migrations remain in `storage/`. All records live in one local SQLite database; later search uses FTS5 and, when needed, a SQLite vector extension. AI tools will call the same services through an in-process registry. MCP is optional for external hosts.
 
@@ -18,21 +18,37 @@ The backend uses async FastAPI controller methods, Pydantic DTOs, service classe
 
 ## Local development (Windows PowerShell)
 
+Install uv and Bun (the container uses Bun 1.5.0). Ensure `bun` is on your PATH. From the repository root:
+
 ```powershell
 uv sync --project backend
+cd frontend
+bun install --frozen-lockfile
+bun run check
+bun run build
+cd ..
 uv run --project backend uvicorn engram.main:app --host 127.0.0.1 --port 8000
+```
+
+Open [the local app](http://127.0.0.1:8000/). FastAPI serves `frontend/dist` at `/` and its assets under `/static`; a missing build returns 503 at `/`. For live frontend development, keep the API running and run `bun run dev` from `frontend/`. Vite proxies `/api` to port 8000.
+
+Backend checks:
+
+```powershell
 uv run --project backend pytest backend/tests -q
 uv run --project backend ruff check backend
 uv run --project backend ruff format --check backend
 ```
 
-Open the [local Engram app](http://127.0.0.1:8000/) after starting the server. Data defaults to the ignored `data/engram.db`; set `ENGRAM_DB_PATH` to choose another SQLite file. Expenses use fixed categories and INR, USD, EUR or GBP (INR by default), stored as integer minor units. Currency totals are always separate; no conversion is performed.
+Data defaults to the ignored `data/engram.db`; set `ENGRAM_DB_PATH` to choose another SQLite file. Expenses use fixed categories and INR, USD, EUR or GBP (INR by default), stored as integer minor units. Currency totals are always separate; no conversion is performed.
 
 The API accepts an ISO date (midnight Asia/Kolkata) or a timezone-aware datetime and stores UTC. Date filters include the entire local day. The browser edits dates; changing other fields preserves an existing timestamp. History supports name substring, category, currency, inclusive amount and date ranges, and date order. Overall and selected-month statistics use Kolkata calendar months. Averages round half up to the nearest minor unit. Empty groups have no average or extrema; a missing previous month has no percentage change. Selected months with prior spending but no current spending report zero and a -100% change.
 
 On first startup after upgrading, schema version 1 is migrated atomically. IDs and descriptions survive; names use the description or original category. Known category aliases are mapped to fixed categories; other values become `other`, and every original category is retained in `legacy_category`. Back up the database before upgrading.
 
 ## Docker Compose
+
+The Dockerfile builds the frontend in a pinned Bun stage and copies the compiled assets into the Python image.
 
 Install Docker Desktop with Compose, then run `docker compose up --build -d` from the repository root and open http://127.0.0.1:8000/. Stop it with `docker compose down`. The bind mount `./data` holds `engram.db` on the host and survives container rebuilds and removal. The port is bound to localhost.
 

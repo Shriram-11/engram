@@ -1,11 +1,17 @@
 # Changelog
 
+## Dashboard UI.2–UI.5 · Svelte expense dashboard
+
+- Replaced the static browser UI with Svelte, TypeScript, Vite and Chart.js. Added shared filters, currency metrics, charts, searchable paginated history, expense dialogs, chat confirmation and an independently loaded insights sidebar. FastAPI serves the compiled assets; Docker builds them in a pinned Bun stage.
+- UI.2 and UI.3 passed independent frontend and backend gates (77 backend tests, Ruff lint and format). Synthetic Chrome checks covered chart rendering, filtering, pagination, scrolling and a 390px layout. The existing Starlette/httpx deprecation warning remains.
+- UI.4–5 passed Svelte check with 0 errors and warnings and the production build (140 modules, 283.32 kB JS). Final user visual and functional review is pending. Additional interactive polish checks were waived; the Docker engine was unavailable for container verification.
+
 ## Dashboard UI.1.4 · Grounded expense insights
 
 - Added `POST /api/expenses/insights`, which shares filtered analytics with the dashboard. Ollama selects evidence IDs for short, server-rendered currency-specific facts. Unavailable or invalid model responses return grounded fallback facts. Empty results bypass Ollama; raw expense names, descriptions and search text stay outside the model prompt.
 - Independent verification passed 77 backend tests, Ruff lint, formatting (44 files), and `git diff --check`. The existing Starlette/httpx deprecation warning remains.
 - The versioned synthetic insight eval independently passed 25/25 checks and 5/5 cases on local `qwen2.5:3b` Q4_K_M, digest `357c53fb659c`, 1.9 GB disk and 2.2 GB Ollama GPU allocation. Implementation cold request 7.94 s, independent warm requests 0.69–1.25 s and the empty case 0 s. GPU usage sampled at 922 MiB unloaded and 3,042 MiB loaded. This small dataset measures the synthetic selection baseline.
-- Dashboard Phase 1 backend milestones are complete and verified. Phase 2 frontend foundation is paused for user review.
+- Dashboard Phase 1 backend milestones are complete and verified.
 
 ## Dashboard UI.1.3 · Paginated expense history
 

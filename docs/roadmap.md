@@ -42,7 +42,7 @@ See [Phase 0](phase-0.md) for the directory tree and setup details.
 
 ## Dashboard overhaul · before Phase 4
 
-The current priority is [the expense dashboard overhaul](dashboard-overhaul.md). Dashboard Phase 1 (UI.1.1 through UI.1.4) is complete and independently verified. Phase 2 frontend foundation is paused for user review. Complete the dashboard milestones before expanding into additional modules.
+[The expense dashboard overhaul](dashboard-overhaul.md) has completed backend and frontend implementation (UI.1.1 through UI.5). Final user visual and functional review is pending. Additional interactive polish checks were waived; the Docker engine was unavailable for the new frontend container build and run. Review the dashboard before expanding into additional modules.
 
 ## Phase 4 · Ideas, notes, and multiple modules
 
