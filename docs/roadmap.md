@@ -40,6 +40,10 @@ See [Phase 0](phase-0.md) for the directory tree and setup details.
 | 3.3 | Route create requests through the same dispatcher | Existing capture examples reach the validated write operation and return the persisted records. |
 | 3.4 | Conversational correction and deletion | Resolve a unique record, clarify ambiguous matches, and verify confirmation applies to the intended destructive operation. Cover unsupported requests in the evaluation suite. |
 
+## Dashboard overhaul · before Phase 4
+
+The current priority is [the expense dashboard overhaul](dashboard-overhaul.md), beginning with UI.1.1 (shared filters and period resolution). Complete the backend endpoints and frontend milestones before expanding into additional modules.
+
 ## Phase 4 · Ideas, notes, and multiple modules
 
 **Agent architecture note (before 4.1):** Evaluate centralizing the conversational agent around a shared system prompt, registered tools with argument schemas, and conversation context for follow-up questions. Keep domain validation and write confirmation in application services. Use the existing expense evaluations to check the transition before adding more modules.

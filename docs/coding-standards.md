@@ -8,6 +8,7 @@ Target engineering standards for Engram, following an **inverted trust pyramid**
 - **Keep `frontend/` and `backend/` decoupled:** Browser code communicates with the backend exclusively over the HTTP API.
 - **Controllers (`controllers/`):** Thin HTTP adapters only. Parse requests, inject services via FastAPI `Annotated[..., Depends(...)]`, delegate to one service method, and return DTOs. Never open DB sessions, write queries, or return ORM models.
 - **Services (`services/`):** Own business rules, cross-field validation, ORM -> DTO mapping, and transaction boundaries (`async with self.database.sessions() as session, session.begin():`). Never leak SQLAlchemy ORM instances to controllers or callers.
+- **Class-based, asynchronous application layers:** Implement controllers, services and repositories as classes. Use `async def` and `await` for request handlers, database operations and model calls. Keep pure calculations and query construction in synchronous methods.
 - **Repositories (`domain_model/repositories/`):** Accept an injected `AsyncSession`. Use SQLAlchemy 2.0 `select()` / `scalars()` exclusively (ban legacy `session.query()`). Call `flush()` only — never `commit()` or `rollback()`.
 - **Domain model layout (`domain_model/`):** Split by domain across `models/`, `dtos/`, and `repositories/`. Never create generic `models.py` or `domain_model.py` files.
 - **Composition root (`module/`):** Assemble and register features in `module/<feature>.py`. Keep `main.py` restricted to app startup, lifespan, `/health`, and static mounts.

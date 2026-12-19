@@ -1,4 +1,4 @@
-from sqlalchemy import func, select
+from sqlalchemy import Select, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from engram.domain_model.dtos.expense_query import ExpenseQuery, ExpenseValues
@@ -36,8 +36,8 @@ class ExpenseRepository:
         await self.session.flush()
         return True
 
-    async def history(self, filters: ExpenseQuery | None = None) -> list[Expense]:
-        filters = filters or ExpenseQuery()
+    @staticmethod
+    def history_select(filters: ExpenseQuery) -> Select[tuple[Expense]]:
         query = select(Expense)
         if filters.start is not None:
             query = query.where(Expense.expense_date >= filters.start)
@@ -51,16 +51,27 @@ class ExpenseRepository:
             query = query.where(
                 func.instr(func.casefold(Expense.name), filters.name.casefold()) > 0
             )
+        if filters.search:
+            search = filters.search.casefold()
+            query = query.where(
+                or_(
+                    func.instr(func.casefold(Expense.name), search) > 0,
+                    func.instr(func.casefold(Expense.description), search) > 0,
+                )
+            )
         if filters.minimum is not None:
             query = query.where(Expense.amount_minor >= filters.minimum)
         if filters.maximum is not None:
             query = query.where(Expense.amount_minor <= filters.maximum)
         columns = (Expense.expense_date, Expense.id)
-        query = query.order_by(
+        return query.order_by(
             *(
                 column.asc() if filters.order == "asc" else column.desc()
                 for column in columns
             )
         )
+
+    async def history(self, filters: ExpenseQuery | None = None) -> list[Expense]:
+        query = self.history_select(filters or ExpenseQuery())
         result = await self.session.scalars(query)
         return list(result)

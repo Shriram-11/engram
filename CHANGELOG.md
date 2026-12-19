@@ -1,5 +1,10 @@
 # Changelog
 
+## Dashboard UI.1.1 · Shared expense filters
+
+- Added a common filter contract for weekly, monthly, custom and all-time dashboard queries, with Kolkata date boundaries and matching prior-period comparisons. Unicode search matches expense names and descriptions through the shared repository query.
+- Independent verification passed 57 backend tests, Ruff lint and formatting. Existing expense history and name-only filtering remain compatible. The existing Starlette TestClient deprecation warning remains.
+
 ## Phase 3 · Informal expense-history requests
 
 - Recognize clear dated spending questions, including "what did i spent on , on 18th december", as read-only list or total operations. The date parser and its current-year rule remain intact.

@@ -7,6 +7,7 @@ Read **only** the doc needed for the current task (progressive disclosure — do
 | Locate files, routes, UI selectors, or gotchas | [codebase-map.md](codebase-map.md) | What lives where, request flow, feature map, learned invariants |
 | Write or review code | [coding-standards.md](coding-standards.md) | Layer boundaries, FastAPI/SQLAlchemy/SQLite/JS standards, verification gates |
 | Check active milestone & acceptance criteria | [roadmap.md](roadmap.md) | Phase-by-phase outcomes and completion checks |
+| Plan the expense dashboard overhaul | [dashboard-overhaul.md](dashboard-overhaul.md) | Endpoint milestones, UI direction, component structure and implementation phases |
 | Check phase architecture / history | [phase-0.md](phase-0.md), [phase-1.md](phase-1.md) | Dependency rules, Phase 1 decisions and evidence |
 
 ## Doc Hygiene Rules

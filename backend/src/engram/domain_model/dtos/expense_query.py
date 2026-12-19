@@ -20,6 +20,7 @@ class ExpenseQuery(BaseModel):
     category: Category | None = None
     currency: Currency | None = None
     name: str | None = None
+    search: str | None = None
     minimum: int | None = None
     maximum: int | None = None
     order: Literal["asc", "desc"] = "desc"

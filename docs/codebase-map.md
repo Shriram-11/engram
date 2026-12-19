@@ -17,6 +17,8 @@ Strictly **what is where** and **what was learned**. Read this before grepping o
 | `domain_model/models/expense.py` | SQLAlchemy `expenses` table | `Base`, `Expense` |
 | `domain_model/dtos/expense.py` | Public API & stats DTOs | `ExpenseInput`, `ExpenseOutput`, `ExpenseHistory`, `ExpenseStats`, `MonthlyExpenseStats` |
 | `domain_model/dtos/expense_query.py` | Service -> repository DTOs | `ExpenseValues`, `ExpenseQuery` |
+| `domain_model/dtos/expense_filters.py` | Shared dashboard, history and insights filter DTOs | `ExpenseFilters`, `ExpensePeriod`, `ResolvedExpenseFilters` |
+| `services/expense_filters.py` | Period resolution and shared filter validation | `ExpenseFilterService.resolve()` |
 | `domain_model/repositories/expense.py` | Async expense queries | `ExpenseRepository` |
 | `domain_model/expense_values.py` | Enums, minor units, timezone helpers | `LOCAL`, `Category`, `Currency`, `minor_units()`, `utc_text()` |
 | `domain_model/errors.py` | Domain exceptions | `ExpenseValidationError`, `ExpenseNotFoundError` |
@@ -33,6 +35,7 @@ Strictly **what is where** and **what was learned**. Read this before grepping o
 | `backend/tests/conftest.py` | Per-collection & per-test DB isolation | Sets temp `ENGRAM_DB_PATH` |
 | `backend/tests/test_health.py` | `/health` check | `TestClient` |
 | `backend/tests/test_expenses.py` | CRUD, filters, stats, migrations, boundaries | `TestClient` + direct `ExpenseService` |
+| `backend/tests/test_expense_filters.py` | Fixed-clock periods, inclusive local date bounds and Unicode search | `ExpenseFilterService`, `ExpenseRepository` |
 | `backend/pyproject.toml` | Python deps & Ruff config | Python `>=3.11`, Ruff `E4, E7, E9, F, I` |
 | `Dockerfile`, `compose.yaml` | Container build & local deployment | `./data:/data`, configurable `PYTHON_VERSION` |
 
@@ -49,6 +52,7 @@ Strictly **what is where** and **what was learned**. Read this before grepping o
 - **Migration schema (`user_version = 3`):** `storage/sqlite.py` uses `BEGIN IMMEDIATE` + `PRAGMA user_version` (not Alembic). v1 -> v2 maps category aliases, defaults unknown ones to `other`, and preserves the original in `legacy_category`.
 - **Kolkata dates & edit preservation:** Date-only inputs mean midnight `Asia/Kolkata` (`tzdata` needed on Windows) stored as UTC `Z`. `frontend/app.js` resends `originalDate` when editing without changing the local day.
 - **Stats edge cases:** `response_model_exclude_unset=True` omits monthly delta keys from overall stats. A month with zero spend after a non-zero previous month returns `total_minor: 0` and `delta_percent: -100.0`.
+- **Dashboard filters:** `ExpenseFilterService.resolve()` returns inclusive local date periods and exclusive UTC repository query bounds for current/comparison periods. `ExpenseRepository.history_select()` shares predicates; `search` matches name or description, while the legacy `name` filter matches name only.
 - **Live SQLite backup trap:** Stop all app/container processes before copying `data/` so journal/WAL files stay consistent.
 
 
