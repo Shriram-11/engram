@@ -1,0 +1,23 @@
+{
+  "name": "engram-frontend",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "check": "svelte-check --tsconfig ./tsconfig.json"
+  },
+  "dependencies": {
+    "chart.js": "4.5.1",
+    "svelte": "5.45.6"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "6.2.1",
+    "prettier": "3.7.4",
+    "prettier-plugin-svelte": "3.4.0",
+    "svelte-check": "4.3.4",
+    "typescript": "5.9.3",
+    "vite": "7.3.1"
+  }
+}

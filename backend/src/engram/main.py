@@ -2,7 +2,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
 from engram.config import database_path
@@ -33,12 +33,20 @@ def create_app(path=None):
 
     register_exception_handlers(app)
     register(app, database)
-    frontend = Path(__file__).resolve().parents[3] / "frontend"
-    app.mount("/static", StaticFiles(directory=frontend), name="static")
+    frontend = Path(__file__).resolve().parents[3] / "frontend" / "dist"
+    app.mount(
+        "/static", StaticFiles(directory=frontend, check_dir=False), name="static"
+    )
 
     @app.get("/", include_in_schema=False)
     def index():
-        return FileResponse(frontend / "index.html")
+        index_path = frontend / "index.html"
+        if not index_path.is_file():
+            return PlainTextResponse(
+                "Frontend build missing; run bun install and bun run build in frontend.",
+                status_code=503,
+            )
+        return FileResponse(index_path)
 
     return app
 
