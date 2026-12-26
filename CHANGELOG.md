@@ -1,5 +1,11 @@
 # Changelog
 
+## Expense conversation reliability · baseline
+
+- Added a versioned evaluation for short replies, optional notes, corrections, query filters and confirmation effects. Each case runs against a disposable ledger with a fixed clock.
+- On the original agent, `qwen2.5:3b` Q4_K_M (digest `357c53fb659c`, 1.9 GB on disk, 2.2 GB loaded on GPU) passed 14/24 turns and 3/8 scenarios. Warm model turns took 0.59–2.31 s. The original nine-case suite passed despite a preview copying the whole input into the description.
+- Baseline backend suite passed 89 tests with the existing Starlette/httpx deprecation warning. Ruff lint and formatting passed for the evaluation runner.
+
 ## Manual batch expenses
 
 - Added manual entry of multiple expenses from the Expenses page, with per-row validation and a single transactional save.

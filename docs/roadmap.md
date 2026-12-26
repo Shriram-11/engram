@@ -52,11 +52,20 @@ See the [finance concept reference](../plans/finance-overview-concept.png) and [
 
 ## Phase 4 · Ideas, notes, and multiple modules
 
-**Agent architecture note (before 4.1):** Evaluate centralizing the conversational agent around a shared system prompt, registered tools with argument schemas, and conversation context for follow-up questions. Keep domain validation and write confirmation in application services. Use the existing expense evaluations to check the transition before adding more modules.
+### Expense conversation reliability · before 4.1
 
-The current experience feels like a scripted chatbot because ordinary conversational variations can require new routing rules. Improve the model's semantic intent recognition and tool selection, even with small local models. Aim to reduce phrase-specific rules and retain deterministic logic for validation, date arithmetic, business rules and safe execution. Evaluate unfamiliar paraphrases, informal wording, typos and follow-up questions alongside the existing cases.
+Use the expense workflows to verify the shared conversation design before adding modules. The model selects a registered tool and proposes its arguments in one step. Application services validate arguments, resolve dates and targets, and apply confirmed writes. A conversation can carry a draft and query filters into a follow-up.
 
-Local reference: the earlier `../local-agent/app` project is an experimental implementation worth reviewing. Start with `chat.py` (`build_system_prompt`, `assemble_context_messages`, `stream_chat_response`). Its `memory.py` and `retrieval.py` may also provide ideas for later phases. Review the design and reuse only the parts that fit Engram's architecture.
+| Milestone | Outcome | Completion check |
+|---|---|---|
+| A.1 | Measure the current agent | Run the same model on one-turn and multi-turn cases with a fixed clock and disposable ledger. Record failures by turn, incorrect fields, writes and latency. |
+| A.2 | Select typed tools | Compare draft and query decisions with the baseline on informal wording. Verify that malformed actions reach no handler. |
+| A.3 | Continue a conversation | Answer a clarification, correct a preview, and refine a previous query. Verify that separate chats have separate state and that only the current confirmed preview can write. |
+| A.4 | Migrate expense operations | Run list, total, comparison, create, edit and delete through the shared decision path. Recheck the baseline and verify the complete capture flow in the browser. |
+
+Local reference: `../local-agent/app/chat.py` demonstrates assembling recent messages for the model. Engram also needs structured draft and tool state for ledger operations.
+
+### Module milestones
 
 | Milestone | Outcome | Completion check |
 |---|---|---|

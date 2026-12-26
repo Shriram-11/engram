@@ -1,0 +1,77 @@
+{
+  "version": 2,
+  "clock": "2026-12-18",
+  "cases": [
+    {
+      "name": "plain expense has no implicit note",
+      "turns": [
+        {
+          "text": "Spent 250 INR on groceries yesterday",
+          "expect": {"status": "confirmation", "tool": "create", "arguments.records.0.name": "groceries", "arguments.records.0.amount": {"decimal": "250"}, "arguments.records.0.description": "", "arguments.records.0.expense_date": "2026-12-17"},
+          "count": 0
+        },
+        {"action": "confirm", "expect": {"status": "completed", "tool": "create", "data.0.amount_minor": 25000}, "count": 1}
+      ]
+    },
+    {
+      "name": "amount supplied after clarification",
+      "turns": [
+        {"text": "Add an expense for lunch today", "expect": {"status": "clarification", "tool": "create"}, "count": 0},
+        {"text": "It was 120 INR", "expect": {"status": "confirmation", "tool": "create", "arguments.records.0.name": "lunch", "arguments.records.0.amount": {"decimal": "120"}, "arguments.records.0.description": ""}, "count": 0},
+        {"action": "confirm", "expect": {"status": "completed", "data.0.amount_minor": 12000}, "count": 1}
+      ]
+    },
+    {
+      "name": "explicit note and preview correction",
+      "turns": [
+        {"text": "Add 80 INR for a taxi today. Note: airport pickup", "expect": {"status": "confirmation", "tool": "create", "arguments.records.0.amount": {"decimal": "80"}, "arguments.records.0.description": "airport pickup"}, "count": 0},
+        {"text": "Actually make that 95 INR", "expect": {"status": "confirmation", "tool": "create", "arguments.records.0.amount": {"decimal": "95"}, "arguments.records.0.description": "airport pickup"}, "count": 0},
+        {"action": "confirm_previous", "expect_error": "ConfirmationError", "count": 0},
+        {"action": "confirm", "expect": {"status": "completed", "data.0.amount_minor": 9500, "data.0.description": "airport pickup"}, "count": 1}
+      ]
+    },
+    {
+      "name": "ambiguous date corrected in a later turn",
+      "turns": [
+        {"text": "Add 70 INR for medicine on 05/06/2026", "expect": {"status": "clarification", "tool": "create"}, "count": 0},
+        {"text": "I mean 6 May 2026", "expect": {"status": "confirmation", "tool": "create", "arguments.records.0.amount": {"decimal": "70"}, "arguments.records.0.expense_date": "2026-05-06"}, "count": 0},
+        {"action": "confirm", "expect": {"status": "completed", "data.0.amount_minor": 7000}, "count": 1}
+      ]
+    },
+    {
+      "name": "cancel leaves ledger unchanged",
+      "turns": [
+        {"text": "Record 45 INR for coffee today", "expect": {"status": "confirmation", "tool": "create", "arguments.records.0.description": ""}, "count": 0},
+        {"action": "cancel", "expect": {"status": "cancelled"}, "count": 0}
+      ]
+    },
+    {
+      "name": "read and total existing records",
+      "seed": true,
+      "turns": [
+        {"text": "List expenses today", "expect": {"status": "completed", "tool": "list", "data.expenses.length": 1}, "count": 3},
+        {"text": "How much did I spend in INR?", "expect": {"status": "completed", "tool": "total", "data.INR.total_minor": 2000}, "count": 3},
+        {"text": "List transport expenses in INR", "expect": {"status": "completed", "tool": "list", "data.expenses.length": 2, "data.by_currency.INR.count": 2}, "absent": ["data.by_currency.USD"], "count": 3},
+        {"text": "Compare spending in November 2026 and December 2026", "expect": {"status": "completed", "tool": "compare", "data.INR.delta_minor": 0}, "count": 3}
+      ]
+    },
+    {
+      "name": "edit and delete require confirmation",
+      "seed": true,
+      "turns": [
+        {"text": "Change expense 1 amount to 25 INR", "expect": {"status": "confirmation", "tool": "edit", "before.id": 1, "after.amount": {"decimal": "25"}}, "count": 3},
+        {"action": "confirm", "expect": {"status": "completed", "tool": "edit", "data.amount_minor": 2500}, "count": 3},
+        {"text": "Delete expense 1", "expect": {"status": "confirmation", "tool": "delete", "before.id": 1}, "count": 3},
+        {"action": "confirm", "expect": {"status": "completed", "tool": "delete", "data.deleted_id": 1}, "count": 2}
+      ]
+    },
+    {
+      "name": "ambiguous deletion and unrelated request",
+      "seed": true,
+      "turns": [
+        {"text": "Delete the expense named bus", "expect": {"status": "clarification", "tool": "delete", "candidates.length": 3}, "count": 3},
+        {"text": "Write me a poem", "expect": {"status": "clarification", "tool": "unsupported"}, "count": 3}
+      ]
+    }
+  ]
+}
