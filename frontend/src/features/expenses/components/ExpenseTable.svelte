@@ -16,6 +16,7 @@
     onLoadMore,
     onRetry,
     onAdd,
+    onAddMultiple,
     onEdit,
     onDelete,
   }: {
@@ -32,6 +33,7 @@
     onLoadMore: () => void;
     onRetry: () => void;
     onAdd?: () => void;
+    onAddMultiple?: () => void;
     onEdit?: (row: Expense) => void;
     onDelete?: (row: Expense) => void;
   } = $props();
@@ -55,7 +57,12 @@
       <p>{totalCount} matching {totalCount === 1 ? "expense" : "expenses"}</p>
     </div>
     <div class="controls">
-      {#if onAdd}<button class="btn-primary" onclick={onAdd}>+ Add expense</button>{/if}
+      {#if onAdd}<button class="btn-primary" onclick={onAdd}
+          >+ Add expense</button
+        >{/if}
+      {#if onAddMultiple}<button class="btn-ghost" onclick={onAddMultiple}
+          >Add multiple expenses</button
+        >{/if}
       <SearchInput value={search} onChange={onSearchChange} /><label
         ><span class="sr-only">Sort by date</span><select
           value={order}

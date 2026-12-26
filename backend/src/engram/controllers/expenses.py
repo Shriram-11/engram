@@ -1,7 +1,7 @@
 from datetime import date
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Body, Query
 
 from engram.domain_model.dtos.expense import (
     ExpenseHistory,
@@ -23,6 +23,13 @@ class ExpenseController:
     def __init__(self, service: ExpenseService):
         self.service = service
         self.router = APIRouter(prefix="/api/expenses")
+        self.router.add_api_route(
+            "/batch",
+            self.create_many,
+            methods=["POST"],
+            status_code=201,
+            response_model=list[ExpenseOutput],
+        )
         self.router.add_api_route(
             "",
             self.create,
@@ -69,6 +76,11 @@ class ExpenseController:
 
     async def create(self, data: ExpenseInput):
         return await self.service.create(data)
+
+    async def create_many(
+        self, records: Annotated[list[ExpenseInput], Body(min_length=1)]
+    ) -> list[ExpenseOutput]:
+        return await self.service.create_many(records)
 
     async def history(
         self,

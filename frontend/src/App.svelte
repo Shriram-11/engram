@@ -8,6 +8,7 @@
   import AppShell from "./lib/components/AppShell.svelte";
   import ExpenseDashboard from "./features/expenses/ExpenseDashboard.svelte";
   import ExpenseFormDialog from "./features/expenses/components/ExpenseFormDialog.svelte";
+  import ExpenseBatchDialog from "./features/expenses/components/ExpenseBatchDialog.svelte";
   import DeleteExpenseDialog from "./features/expenses/components/DeleteExpenseDialog.svelte";
   import ChatDrawer from "./features/conversation/ChatDrawer.svelte";
   import type { Expense } from "./lib/api/client";
@@ -52,6 +53,7 @@
   }
   let overlay:
     | "form"
+    | "batch"
     | "delete"
     | "chat"
     | "income-form"
@@ -113,6 +115,10 @@
     <ExpenseDashboard
       {revision}
       onAdd={addExpense}
+      onAddMultiple={() => {
+        status = "";
+        overlay = "batch";
+      }}
       onEdit={(expense) => {
         status = "";
         selected = expense;
@@ -146,6 +152,15 @@
     expense={selected}
     onClose={() => (overlay = null)}
     onSaved={saved}
+  />
+{:else if overlay === "batch"}
+  <ExpenseBatchDialog
+    onClose={() => (overlay = null)}
+    onSaved={(count) => {
+      status = `${count} ${count === 1 ? "expense" : "expenses"} added.`;
+      revision++;
+      overlay = null;
+    }}
   />
 {:else if overlay === "delete" && selected}
   <DeleteExpenseDialog

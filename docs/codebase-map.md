@@ -50,6 +50,7 @@ Strictly **what is where** and **what was learned**. Read this before grepping o
 | `frontend/src/lib/components/PeriodCurrencyFilters.svelte` | Shared period and currency controls | Used by finance pages |
 | `frontend/src/features/expenses/ExpenseDashboard.svelte` | Dashboard composition | Shared filters, requests, pagination, refresh and cancellation |
 | `frontend/src/features/expenses/components/` | Dashboard UI | `DashboardOverview`, `MetricCard`, `SpendingTrend`, `CategoryBreakdown`, `ExpenseFilters`, `ExpenseTable`, `InsightsPanel`, `ExpenseFormDialog`, `DeleteExpenseDialog` |
+| `frontend/src/features/expenses/components/ExpenseBatchDialog.svelte` | Manual batch expense entry | Each new row inherits the preceding row's date and currency |
 | `frontend/src/features/conversation/` | Chat drawer and structured results | `ChatDrawer`, `ConversationResult` |
 | `frontend/vite.config.ts`, `frontend/package.json`, `frontend/bun.lock` | Build and dependency configuration | Vite builds to `dist/`; dev server proxies `/api` to port 8000 |
 | `backend/tests/conftest.py` | Per-collection & per-test DB isolation | Sets temp `ENGRAM_DB_PATH` |
@@ -64,6 +65,8 @@ Strictly **what is where** and **what was learned**. Read this before grepping o
 | `Dockerfile`, `compose.yaml` | Container build & local deployment | `./data:/data`, configurable `PYTHON_VERSION` |
 
 ## Feature Map
+
+- Manual batch entry uses `POST /api/expenses/batch` with a non-empty array of expense inputs. The controller validates every input and `ExpenseService.create_many` commits them in one transaction.
 
 - **Finance UI (`/`):** Overview, Expenses and Income navigation. Overview defaults to this month, Expenses to this week. Sidebar actions follow the active page.
 - **Income API:** `GET /api/incomes`, `POST /api/incomes`, `GET /api/incomes/{id}`, `PUT /api/incomes/{id}`, `DELETE /api/incomes/{id}`.
@@ -93,6 +96,7 @@ Strictly **what is where** and **what was learned**. Read this before grepping o
 
 
 ## Natural-language capture
+
 
 - `services/ollama.py`: lazy structured Ollama requests; URL and model come from `ENGRAM_OLLAMA_URL` and `ENGRAM_OLLAMA_MODEL`.
 - `services/capture.py`, `domain_model/dtos/capture.py`, `controllers/capture.py`: extraction, preview DTOs, and `/api/capture/preview` / `/api/capture/save`. Preview never writes; save validates all records before one transaction.

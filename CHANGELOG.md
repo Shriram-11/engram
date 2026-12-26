@@ -1,5 +1,10 @@
 # Changelog
 
+## Manual batch expenses
+
+- Added manual entry of multiple expenses from the Expenses page, with per-row validation and a single transactional save.
+- Tests were skipped at the user's request.
+
 ## Finance overview and income
 
 - Added manual income CRUD and an investment expense category. Finance overview calculates income, spending, invested and remaining by currency, with cash-flow trends, spending breakdown and recent activity.

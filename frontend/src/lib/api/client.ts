@@ -122,13 +122,28 @@ export type Conversation = {
   after: Record<string, unknown> | null;
   candidates: Record<string, unknown>[] | null;
 };
+export type ValidationIssue = {
+  loc?: (string | number)[];
+  msg?: string;
+};
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    public validationIssues: ValidationIssue[] = [],
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`/api${path}`, init);
   if (!response.ok) {
     const body = await response.text();
     let message = body;
+    let validationIssues: ValidationIssue[] = [];
     try {
       const parsed = JSON.parse(body);
+      if (Array.isArray(parsed.detail)) validationIssues = parsed.detail;
       message =
         typeof parsed.detail === "string"
           ? parsed.detail
@@ -140,7 +155,10 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     } catch {
       /* Keep plain-text server errors. */
     }
-    throw new Error(message || `Request failed (${response.status})`);
+    throw new ApiError(
+      message || `Request failed (${response.status})`,
+      validationIssues,
+    );
   }
   if (response.status === 204) return undefined as T;
   return response.json() as Promise<T>;
@@ -188,6 +206,8 @@ export const api = {
   get: (id: number) => request<Expense>(`/expenses/${id}`),
   create: (data: ExpenseInput) =>
     request<Expense>("/expenses", json("POST", data)),
+  createMany: (data: ExpenseInput[]) =>
+    request<Expense[]>("/expenses/batch", json("POST", data)),
   update: (id: number, data: ExpenseInput) =>
     request<Expense>(`/expenses/${id}`, json("PUT", data)),
   remove: (id: number) =>

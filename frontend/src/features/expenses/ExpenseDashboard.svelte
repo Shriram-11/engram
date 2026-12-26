@@ -15,11 +15,13 @@
   let {
     revision,
     onAdd,
+    onAddMultiple,
     onEdit,
     onDelete,
   }: {
     revision: number;
     onAdd?: () => void;
+    onAddMultiple?: () => void;
     onEdit: (expense: Expense) => void;
     onDelete: (expense: Expense) => void;
   } = $props();
@@ -201,6 +203,7 @@
     onLoadMore={() => loadHistory(true)}
     onRetry={() => loadHistory()}
     {onAdd}
+    {onAddMultiple}
     {onEdit}
     {onDelete}
   />
