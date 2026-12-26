@@ -1,3 +1,5 @@
+import asyncio
+import json
 import re
 import secrets
 import time
@@ -6,13 +8,15 @@ from collections.abc import Callable
 from datetime import date, datetime
 from typing import Any
 
-from engram.domain_model.dtos.capture import CapturePreview
+from pydantic import ValidationError
+
+from engram.domain_model.dtos.capture import Extraction, ProposedExpense
 from engram.domain_model.dtos.conversation import (
     CompareArgs,
     CreateArgs,
+    Decision,
     Filters,
     MutationArgs,
-    Route,
     TargetArgs,
 )
 from engram.domain_model.dtos.expense import ExpenseInput, ExpenseOutput
@@ -26,11 +30,6 @@ from engram.services.tools import ToolRegistry
 
 _DATE = r"\d{4}-\d{2}-\d{2}"
 _DAY = DAY_PATTERN
-_DATE_ONLY_QUERY = re.compile(
-    rf"\s*(?:(?:list|show) (?:all )?expenses|(?:total|sum) (?:all )?expenses|how much did i spend)"
-    rf"(?:\s+(?:on\s+)?{_DAY}|\s+from\s+{_DAY}\s+(?:to|through)\s+{_DAY})?[.!?]*\s*",
-    re.I,
-)
 _TEMPORAL_HINT = re.compile(
     r"\b(?:today|yesterday|tomorrow|week|weeks|weekend|month|months|year|years|"
     r"last|past|next|since|before|after|between|during|from|until|through|"
@@ -39,21 +38,6 @@ _TEMPORAL_HINT = re.compile(
     r"\d{4}|\d{1,2}[/.-]\d{1,2})\b",
     re.I,
 )
-
-
-_PLAIN_DATED_READ = re.compile(
-    rf"(?P<question>what did i (?:spend|spent) on|what (?:expenses|did i (?:buy|purchase))|how much did i (?:spend|spent))\s+(?:on\s+)*{_DAY}",
-    re.I,
-)
-
-
-def _plain_dated_read(text: str) -> str | None:
-    normalized = re.sub(r"[,?!]+", " ", text)
-    normalized = " ".join(normalized.split())
-    match = _PLAIN_DATED_READ.fullmatch(normalized)
-    if not match:
-        return None
-    return "total" if match.group("question").lower().startswith("how much") else "list"
 
 
 def _ground_read_dates(text: str, filters: dict, today: date) -> bool:
@@ -109,6 +93,7 @@ class ConversationService:
         self.registry.register("edit", MutationArgs, self._edit)
         self.registry.register("delete", TargetArgs, self._delete)
         self.pending: dict[str, tuple[float, str, Any]] = {}
+        self.conversations: dict[str, dict[str, Any]] = {}
 
     async def _create(self, args: CreateArgs) -> list[ExpenseOutput]:
         return await self.expenses.create_many(args.records)
@@ -218,9 +203,23 @@ class ConversationService:
         return await self._mutation(args, "delete")
 
     async def confirm(self, token: str, cancel: bool = False) -> dict:
+        state = next(
+            (v for v in self.conversations.values() if v.get("token") == token), None
+        )
+        if state is not None:
+            async with state["lock"]:
+                return await self._confirm(token, cancel)
+        return await self._confirm(token, cancel)
+
+    async def _confirm(self, token: str, cancel: bool) -> dict:
         entry = self.pending.pop(token, None)
         if entry is None or entry[0] <= time.monotonic():
             raise ConfirmationError("Confirmation is invalid, expired, or already used")
+        for state in self.conversations.values():
+            if state.get("token") == token:
+                state.pop("token", None)
+                state.pop("draft", None)
+                state.pop("source", None)
         if cancel:
             return {"status": "cancelled"}
         _, operation, payload = entry
@@ -245,65 +244,262 @@ class ConversationService:
             else {"deleted_id": before.id},
         }
 
-    async def converse(self, text: str) -> dict:
-        current_day = self.clock()
-        today = current_day.isoformat()
-        prompt = (
-            "Classify the user's request for an expense tracker. "
-            "Choose list for showing records, total for spending totals, compare for two periods, "
-            "create for recording new expenses, edit for changing a record, delete for removing one. "
-            "Choose unsupported for unrelated tasks and clarify for unclear or mixed operations. "
-            "Examples: 'what did I spend on yesterday' => list; 'what did I spent on' => list; 'how much did I spend' => total; "
-            "'spent 250 INR on groceries yesterday' => create; 'delete expense 1' => delete; 'write a poem' => unsupported. Request: "
-            + text
-        )
-        direct_read = _plain_dated_read(text)
-        route = (
-            Route(operation=direct_read)
-            if direct_read
-            else await self.model.generate(prompt, Route)
-        )
-        if route.operation in {"clarify", "unsupported"}:
+    def _state(self, conversation_id: str | None) -> tuple[str, dict[str, Any]]:
+        now = time.monotonic()
+        expired = [
+            k
+            for k, v in self.conversations.items()
+            if v["expires"] <= now and not v["lock"].locked()
+        ]
+        for key in expired:
+            state = self.conversations.pop(key)
+            self.pending.pop(state.get("token"), None)
+        if conversation_id and conversation_id in self.conversations:
+            state = self.conversations[conversation_id]
+        else:
+            if len(self.conversations) >= 256:
+                key = next(
+                    (
+                        k
+                        for k, v in self.conversations.items()
+                        if not v["lock"].locked()
+                    ),
+                    None,
+                )
+                if key is not None:
+                    state = self.conversations.pop(key)
+                    self.pending.pop(state.get("token"), None)
+            conversation_id = secrets.token_urlsafe(32)
+            state = {"messages": [], "lock": asyncio.Lock()}
+            self.conversations[conversation_id] = state
+        state["expires"] = now + 300
+        return conversation_id, state
+
+    def _preview_create(
+        self, arguments: dict, state: dict[str, Any], text: str
+    ) -> dict:
+        action = arguments.get("draft_action")
+        previous = state.get("draft", [])
+        if previous and action not in {"new", "update"}:
             return {
                 "status": "clarification",
-                "tool": route.operation,
-                "message": route.clarification or "Please clarify your request.",
+                "tool": "create",
+                "message": "Is this a new expense or a change to the pending draft?",
             }
-        arguments = {}
-        if route.operation != "create" and not direct_read:
-            schemas = {
-                "list": Filters,
-                "total": Filters,
-                "compare": CompareArgs,
-                "edit": MutationArgs,
-                "delete": TargetArgs,
+        if action == "new":
+            previous = []
+            state.pop("draft", None)
+            state.pop("source", None)
+        old_token = state.pop("token", None)
+        if old_token:
+            self.pending.pop(old_token, None)
+        rows = arguments.get("records")
+        if not isinstance(rows, list) or not rows or len(rows) > 20:
+            return {
+                "status": "clarification",
+                "tool": "create",
+                "message": "What expense would you like to record?",
             }
-            schema = schemas[route.operation]
-            instructions = {
-                "list": "Extract only explicitly requested filters. Omit unspecified dates, category, currency and name.",
-                "total": "Extract only explicitly requested filters. Omit unspecified dates, category, currency and name.",
-                "compare": "Extract first_month and second_month as YYYY-MM. Example November 2026 and December 2026 => 2026-11 and 2026-12.",
-                "edit": "Extract the explicit expense identifier or filters.name, and patch containing only requested changes. Amount must be a decimal string.",
-                "delete": "Extract the explicit expense identifier or filters.name. Never invent an identifier.",
+        if len(previous) > 1 and len(rows) != len(previous):
+            return {
+                "status": "clarification",
+                "tool": "create",
+                "message": "Please specify all expenses in the batch and which one to change.",
             }
-            arguments_model = await self.model.generate(
-                f"Today is {today} in Asia/Kolkata. {instructions[route.operation]} Request: {text}",
-                schema,
+        merged = []
+        fields = set(ProposedExpense.model_fields)
+        for index, row in enumerate(rows):
+            if not isinstance(row, dict) or set(row) - fields:
+                return {
+                    "status": "clarification",
+                    "tool": "create",
+                    "message": "Please clarify the expense details.",
+                }
+            values = (
+                dict(previous[index])
+                if index < len(previous)
+                else {key: None for key in fields}
             )
-            arguments = arguments_model.model_dump(
-                mode="json", exclude_none=True, exclude_unset=True
+            values.update(
+                {key: value for key, value in row.items() if value is not None}
             )
+            merged.append(values)
+        try:
+            extracted = Extraction(
+                records=[ProposedExpense.model_validate(row) for row in merged],
+                clarification=None,
+            )
+        except ValidationError:
+            return {
+                "status": "clarification",
+                "tool": "create",
+                "message": "Please clarify the expense details.",
+            }
+        earlier = state.get("source", "")
+        if MATCH.search(text):
+            earlier = HINT.sub("", MATCH.sub("", earlier))
+        if re.search(
+            r"\b(?:INR|USD|EUR|GBP|rupees?|dollars?|euros?|pounds?)\b", text, re.I
+        ):
+            earlier = earlier.replace("$", "")
+        source = earlier + "\n" + text
+        state["draft"] = merged
+        state["source"] = source
+        for index, row in enumerate(extracted.records):
+            if row.description and (
+                row.description.casefold() not in source.casefold()
+                or (
+                    not previous
+                    and row.description.strip().casefold() == text.strip().casefold()
+                )
+            ):
+                row.description = None
+                merged[index]["description"] = None
+            for field in ("name", "amount", "category"):
+                if not getattr(row, field):
+                    return {
+                        "status": "clarification",
+                        "tool": "create",
+                        "message": f"What is the expense {field}?",
+                    }
+        preview = self.capture.validate_extraction(source, extracted)
+        if preview.status != "ready":
+            return {
+                "status": "clarification",
+                "tool": "create",
+                "message": preview.clarification,
+            }
+        args = {
+            "records": [record.model_dump(mode="json") for record in preview.records]
+        }
+        token = self._token("create", args)
+        state["token"] = token
+        return {
+            "status": "confirmation",
+            "tool": "create",
+            "arguments": args,
+            "defaults": preview.defaults,
+            "token": token,
+        }
+
+    async def converse(self, text: str, conversation_id: str | None = None) -> dict:
+        conversation_id, state = self._state(conversation_id)
+        async with state["lock"]:
+            return await self._converse_locked(text, conversation_id, state)
+
+    async def _converse_locked(
+        self, text: str, conversation_id: str, state: dict[str, Any]
+    ) -> dict:
+        current_day = self.clock()
+        system = (
+            "Select an expense tracker operation and arguments. Return JSON. "
+            "Operations: create, list, total, compare, edit, delete, clarify, unsupported. "
+            "For create use records with name, amount (decimal string), category, currency, description, date_expression. "
+            "Use description only for a separate note explicitly supplied by the user, never copy the request. "
+            "Use null for unknown fields; infer a reasonable category. Set draft_action to new for a new expense or update for a correction. "
+            "For list and total use optional start, end, category, currency, name. "
+            "For compare use first_month and second_month (YYYY-MM), optional category and currency. "
+            "For edit or delete use identifier or filters, and for edit a patch. "
+            "Do not invent amounts, IDs, notes or dates. Ask one question if unclear. "
+            f"Today is {current_day.isoformat()} in Asia/Kolkata."
+        )
+        messages = [
+            {"role": "system", "content": system},
+            *state["messages"],
+            {"role": "user", "content": text},
+        ]
+        if state.get("draft"):
+            messages.insert(
+                1,
+                {
+                    "role": "system",
+                    "content": "Pending expense draft: " + json.dumps(state["draft"]),
+                },
+            )
+        decision = await self.model.chat(messages, Decision)
+        operation = decision.operation
+        arguments = decision.arguments.model_dump(
+            mode="json", exclude_none=True, exclude_unset=True
+        )
+        if (
+            operation in {"list", "total"}
+            and state.get("last_read_dated")
+            and not (MATCH.search(text) or HINT.search(text))
+        ):
+            result = {
+                "status": "clarification",
+                "tool": operation,
+                "message": "Which date or date range should I use?",
+            }
+        elif operation in {"clarify", "unsupported"}:
+            result = {
+                "status": "clarification",
+                "tool": operation,
+                "message": decision.clarification or "Please clarify your request.",
+            }
+        else:
+            try:
+                result = await self._execute_decision(
+                    operation, arguments, text, current_day, state
+                )
+            except (ToolDispatchError, ValidationError, TypeError, ValueError):
+                result = {
+                    "status": "clarification",
+                    "tool": operation,
+                    "message": "Please clarify the expense details.",
+                }
+        if operation in {"list", "total"} and result["status"] == "completed":
+            state["last_read_dated"] = bool(MATCH.search(text))
+        if result["status"] == "confirmation" and operation != "create":
+            old = state.get("token")
+            if old:
+                self.pending.pop(old, None)
+            state["token"] = result["token"]
+            state["token_tool"] = operation
+        elif result["status"] == "confirmation":
+            state["token_tool"] = "create"
+        state["messages"] = (
+            state["messages"]
+            + [
+                {"role": "user", "content": text},
+                {
+                    "role": "assistant",
+                    "content": result.get("message")
+                    or (
+                        "Expense preview ready."
+                        if result["status"] == "confirmation"
+                        else "Request completed."
+                    ),
+                },
+            ]
+        )[-12:]
+        result["conversation_id"] = conversation_id
+        if state.get("token") and result.get("token") != state["token"]:
+            result["active_confirmation"] = {
+                "token": state["token"],
+                "tool": state.get("token_tool", "create"),
+            }
+        return result
+
+    async def _execute_decision(
+        self,
+        operation: str,
+        arguments: dict,
+        text: str,
+        current_day: date,
+        state: dict[str, Any],
+    ) -> dict:
         explicit_ids = re.findall(r"\b(?:id|expense)\s*#?\s*(\d+)\b", text, re.I)
-        if route.operation in {"edit", "delete"} and (
+        if operation in {"edit", "delete"} and (
             len(explicit_ids) > 1
             or (explicit_ids and re.search(r"\b(?:and|or)\s*#?\s*\d+\b", text, re.I))
         ):
             return {
                 "status": "clarification",
-                "tool": route.operation,
+                "tool": operation,
                 "message": "Please request one record at a time.",
             }
-        if route.operation in {"edit", "delete"} and explicit_ids:
+        if operation in {"edit", "delete"} and explicit_ids:
             arguments["identifier"] = int(explicit_ids[0])
             arguments.pop("filters", None)
         filters = arguments.get("filters", arguments)
@@ -311,19 +507,12 @@ class ConversationService:
             for key in ("name", "category", "currency"):
                 value = filters.get(key)
                 if isinstance(value, str) and value.casefold() not in text.casefold():
-                    generic = _DATE_ONLY_QUERY.fullmatch(text)
-                    if generic and route.operation in {"list", "total"}:
-                        filters.pop(key)
-                    else:
-                        return {
-                            "status": "clarification",
-                            "tool": route.operation,
-                            "message": f"Please clarify the {key} filter.",
-                        }
-        if (
-            route.operation in {"edit", "delete"}
-            and arguments.get("identifier") is not None
-        ):
+                    return {
+                        "status": "clarification",
+                        "tool": operation,
+                        "message": f"Please clarify the {key} filter.",
+                    }
+        if operation in {"edit", "delete"} and arguments.get("identifier") is not None:
             identifier = str(arguments["identifier"])
             if not re.search(
                 r"\b(?:id|expense)\s*#?\s*" + re.escape(identifier) + r"(?!\d)",
@@ -332,19 +521,19 @@ class ConversationService:
             ):
                 return {
                     "status": "clarification",
-                    "tool": route.operation,
+                    "tool": operation,
                     "message": "Please provide the expense ID explicitly.",
                 }
         filters = arguments.get("filters", arguments)
-        if route.operation in {"list", "total"} and not _ground_read_dates(
+        if operation in {"list", "total"} and not _ground_read_dates(
             text, filters, current_day
         ):
             return {
                 "status": "clarification",
-                "tool": route.operation,
+                "tool": operation,
                 "message": "Please provide a complete date, such as 15 December 2026, or a date range.",
             }
-        if route.operation == "compare":
+        if operation == "compare":
             occurrences = [
                 (match.start(), match.group())
                 for match in re.finditer(r"\b\d{4}-(?:0[1-9]|1[0-2])\b", text)
@@ -368,32 +557,14 @@ class ConversationService:
                     "tool": "compare",
                     "message": "Please specify two distinct months and years in order.",
                 }
-        if route.operation == "create":
-            preview: CapturePreview = await self.capture.preview(text)
-            if preview.status != "ready":
-                return {
-                    "status": "clarification",
-                    "tool": "create",
-                    "message": preview.clarification,
-                }
-            arguments = {
-                "records": [
-                    record.model_dump(mode="json") for record in preview.records
-                ]
-            }
-            return {
-                "status": "confirmation",
-                "tool": "create",
-                "arguments": arguments,
-                "defaults": preview.defaults,
-                "token": self._token("create", arguments),
-            }
-        result = await self.registry.dispatch(route.operation, arguments)
-        if route.operation in {"edit", "delete"}:
-            return {"tool": route.operation, "arguments": arguments, **result}
+        if operation == "create":
+            return self._preview_create(arguments, state, text)
+        result = await self.registry.dispatch(operation, arguments)
+        if operation in {"edit", "delete"}:
+            return {"tool": operation, "arguments": arguments, **result}
         return {
             "status": "completed",
-            "tool": route.operation,
+            "tool": operation,
             "arguments": arguments,
             "data": result,
         }

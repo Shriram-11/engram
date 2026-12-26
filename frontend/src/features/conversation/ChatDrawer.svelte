@@ -13,6 +13,7 @@
     $props();
   let messages: Message[] = $state([]);
   let text = $state("");
+  let conversationId: string | undefined;
   let pending: Pending | null = $state(null);
   let activity = $state("");
   let busy = $derived(activity !== "");
@@ -40,13 +41,24 @@
     )
       onChanged();
     if (!alive) {
-      if (result.token) cancelAfterClose(result.token);
+      const token = result.token ?? result.active_confirmation?.token;
+      if (token) cancelAfterClose(token);
       return;
     }
-    messages.push({ kind: "result", result });
-    if (result.status === "confirmation" && result.token) {
-      pending = { token: result.token, tool: result.tool };
+    if (result.conversation_id) conversationId = result.conversation_id;
+    const nextPending =
+      result.status === "confirmation" && result.token
+        ? { token: result.token, tool: result.tool }
+        : (result.active_confirmation ?? null);
+    const superseded = pending?.token;
+    if (superseded && nextPending && superseded !== nextPending.token) {
+      messages = messages.filter(
+        (message) =>
+          message.kind !== "result" || message.result.token !== superseded,
+      );
     }
+    messages.push({ kind: "result", result });
+    pending = nextPending;
   }
 
   async function settle(cancel: boolean) {
@@ -66,16 +78,11 @@
     event.preventDefault();
     const request = text.trim();
     if (!request || busy) return;
-    activity = pending
-      ? "Cancelling previous preview…"
-      : "Working on your request…";
+    activity = "Working on your request…";
     try {
-      if (pending) await settle(true);
-      if (!alive) return;
-      activity = "Working on your request…";
       messages.push({ kind: "user", text: request });
       text = "";
-      appendResult(await api.conversation(request));
+      appendResult(await api.conversation(request, conversationId));
     } catch (error) {
       if (alive) messages.push({ kind: "error", text: errorMessage(error) });
     } finally {
@@ -166,10 +173,7 @@
       {#if !messages.length && !busy}
         <div class="empty">
           <h3>How can I help?</h3>
-          <p>
-            Describe an expense or ask about your spending. Include the details
-            in each request.
-          </p>
+          <p>Describe an expense or ask about your spending.</p>
           <div class="examples">
             <button
               type="button"
@@ -240,8 +244,8 @@
       ></textarea>
       <div class="composer-footer">
         <p>
-          {pending
-            ? "Sending another request cancels this preview."
+          {pending?.tool === "create"
+            ? "You can correct the expense before saving."
             : "Shift + Enter for a new line"}
         </p>
         <button

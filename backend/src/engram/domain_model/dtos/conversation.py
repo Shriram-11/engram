@@ -62,8 +62,41 @@ class Route(StrictModel):
     clarification: str | None = None
 
 
+class DraftExpense(StrictModel):
+    name: str | None = None
+    amount: str | None = None
+    category: str | None = None
+    currency: str | None = None
+    description: str | None = None
+    date_expression: str | None = None
+
+
+class DecisionArguments(StrictModel):
+    draft_action: Literal["new", "update"] | None = None
+    records: list[DraftExpense] | None = Field(default=None, max_length=20)
+    start: date | None = None
+    end: date | None = None
+    category: Category | None = None
+    currency: Currency | None = None
+    name: str | None = None
+    first_month: str | None = None
+    second_month: str | None = None
+    identifier: int | None = None
+    filters: Filters | None = None
+    patch: ExpensePatch | None = None
+
+
+class Decision(StrictModel):
+    operation: Literal[
+        "list", "total", "compare", "create", "edit", "delete", "clarify", "unsupported"
+    ]
+    arguments: DecisionArguments = Field(default_factory=DecisionArguments)
+    clarification: str | None = None
+
+
 class ConversationRequest(StrictModel):
     text: str = Field(min_length=1, max_length=10000, pattern=r".*\S.*")
+    conversation_id: str | None = Field(default=None, min_length=1, max_length=256)
 
 
 class ConfirmationRequest(StrictModel):
@@ -72,6 +105,8 @@ class ConfirmationRequest(StrictModel):
 
 
 class ConversationResponse(StrictModel):
+    conversation_id: str | None = None
+    active_confirmation: dict[str, str] | None = None
     status: Literal["completed", "confirmation", "clarification", "cancelled"]
     tool: str | None = None
     arguments: dict | None = None

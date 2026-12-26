@@ -2,7 +2,7 @@ from datetime import date
 
 import pytest
 
-from engram.domain_model.dtos.conversation import CreateArgs
+from engram.domain_model.dtos.conversation import CreateArgs, Decision
 from engram.domain_model.errors import ConfirmationError, ToolDispatchError
 from engram.services.capture import CaptureService
 from engram.services.conversation import ConversationService
@@ -138,29 +138,27 @@ def test_v2_migration_rolls_back_on_invalid_row(tmp_path):
 def test_conversation_api_creation_and_replay(tmp_path, monkeypatch):
     from fastapi.testclient import TestClient
 
-    from engram.domain_model.dtos.capture import Extraction, ProposedExpense
-    from engram.domain_model.dtos.conversation import Route
     from engram.main import create_app
 
-    async def generate(self, prompt, schema):
-        if schema is Route:
-            return Route(operation="create", clarification=None)
-        assert schema is Extraction
-        return Extraction(
-            records=[
-                ProposedExpense(
-                    name="lunch",
-                    amount="20",
-                    currency="INR",
-                    category="dining",
-                    description="",
-                    date_expression="2026-12-18",
-                )
-            ],
-            clarification=None,
+    async def chat(self, messages, schema):
+        assert schema is Decision
+        return Decision(
+            operation="create",
+            arguments={
+                "records": [
+                    {
+                        "name": "lunch",
+                        "amount": "20",
+                        "currency": "INR",
+                        "category": "dining",
+                        "description": "",
+                        "date_expression": "2026-12-18",
+                    }
+                ]
+            },
         )
 
-    monkeypatch.setattr(OllamaClient, "generate", generate)
+    monkeypatch.setattr(OllamaClient, "chat", chat)
     with TestClient(create_app(tmp_path / "db")) as client:
         preview = client.post(
             "/api/conversation", json={"text": "I spent 20 INR on lunch on 2026-12-18"}
@@ -181,16 +179,18 @@ def test_conversation_api_creation_and_replay(tmp_path, monkeypatch):
 
 @pytest.mark.anyio
 async def test_route_date_and_month_grounding(tmp_path):
-    from engram.domain_model.dtos.conversation import CompareArgs, Filters, Route
+    from engram.domain_model.dtos.conversation import CompareArgs, Filters
 
     class FakeModel:
         def __init__(self):
             self.operation = "list"
             self.arguments = Filters(start=date(2026, 12, 18))
 
-        async def generate(self, prompt, schema):
-            return (
-                Route(operation=self.operation) if schema is Route else self.arguments
+        async def chat(self, messages, schema):
+            assert schema is Decision
+            return Decision(
+                operation=self.operation,
+                arguments=self.arguments.model_dump(mode="json", exclude_none=True),
             )
 
     path = tmp_path / "db"
@@ -211,14 +211,19 @@ async def test_route_date_and_month_grounding(tmp_path):
 
 @pytest.mark.anyio
 async def test_date_queries_do_not_broaden(tmp_path):
-    from engram.domain_model.dtos.conversation import Filters, Route
+    from engram.domain_model.dtos.conversation import Filters
     from engram.domain_model.dtos.expense import ExpenseInput
 
     class FakeModel:
-        async def generate(self, prompt, schema):
-            if schema is Route:
-                return Route(operation="list")
-            return Filters(name="invented", category="dining", currency="USD")
+        def __init__(self):
+            self.filters = Filters(name="invented", category="dining", currency="USD")
+
+        async def chat(self, messages, schema):
+            assert schema is Decision
+            return Decision(
+                operation="list",
+                arguments=self.filters.model_dump(mode="json", exclude_none=True),
+            )
 
     path = tmp_path / "db"
     migrate(path)
@@ -232,6 +237,8 @@ async def test_date_queries_do_not_broaden(tmp_path):
     service = ConversationService(
         expenses, CaptureService(model), model, lambda: date(2026, 12, 18)
     )
+    assert (await service.converse("List expenses today"))["status"] == "clarification"
+    model.filters = Filters()
     for request, expected in [
         ("List expenses today", {"2026-12-18"}),
         ("List expenses on 1999-12-31", {"1999-12-31"}),
@@ -251,15 +258,17 @@ async def test_date_queries_do_not_broaden(tmp_path):
 
 @pytest.mark.anyio
 async def test_category_query_on_is_not_a_date(tmp_path):
-    from engram.domain_model.dtos.conversation import Filters, Route
+    from engram.domain_model.dtos.conversation import Filters
     from engram.domain_model.dtos.expense import ExpenseInput
 
     class FakeModel:
-        async def generate(self, prompt, schema):
-            return (
-                Route(operation="total")
-                if schema is Route
-                else Filters(category="groceries")
+        async def chat(self, messages, schema):
+            assert schema is Decision
+            return Decision(
+                operation="total",
+                arguments=Filters(category="groceries").model_dump(
+                    mode="json", exclude_none=True
+                ),
             )
 
     path = tmp_path / "db"
@@ -280,13 +289,15 @@ async def test_category_query_on_is_not_a_date(tmp_path):
 
 @pytest.mark.anyio
 async def test_natural_date_read_ranges(tmp_path):
-    from engram.domain_model.dtos.conversation import Filters, Route
+    from engram.domain_model.dtos.conversation import Filters
     from engram.domain_model.dtos.expense import ExpenseInput
 
     class FakeModel:
-        async def generate(self, prompt, schema):
-            return (
-                Route(operation="list") if schema is Route else Filters(name="invented")
+        async def chat(self, messages, schema):
+            assert schema is Decision
+            return Decision(
+                operation="list",
+                arguments=Filters().model_dump(mode="json", exclude_none=True),
             )
 
     path = tmp_path / "db"
@@ -319,28 +330,26 @@ async def test_natural_date_read_ranges(tmp_path):
 def test_conversation_english_date_preview_no_write(tmp_path, monkeypatch):
     from fastapi.testclient import TestClient
 
-    from engram.domain_model.dtos.capture import Extraction, ProposedExpense
-    from engram.domain_model.dtos.conversation import Route
     from engram.main import create_app
 
-    async def generate(self, prompt, schema):
-        if schema is Route:
-            return Route(operation="create")
-        return Extraction(
-            records=[
-                ProposedExpense(
-                    name="medicine",
-                    amount="100",
-                    currency="INR",
-                    category="health",
-                    description="",
-                    date_expression=None,
-                )
-            ],
-            clarification=None,
+    async def chat(self, messages, schema):
+        assert schema is Decision
+        return Decision(
+            operation="create",
+            arguments={
+                "records": [
+                    {
+                        "name": "medicine",
+                        "amount": "100",
+                        "currency": "INR",
+                        "category": "health",
+                        "description": "",
+                    }
+                ]
+            },
         )
 
-    monkeypatch.setattr(OllamaClient, "generate", generate)
+    monkeypatch.setattr(OllamaClient, "chat", chat)
     with TestClient(create_app(tmp_path / "db")) as client:
         response = client.post(
             "/api/conversation",
@@ -354,13 +363,17 @@ def test_conversation_english_date_preview_no_write(tmp_path, monkeypatch):
 
 @pytest.mark.anyio
 async def test_informal_dated_read_is_scoped_and_read_only(tmp_path):
-    from engram.domain_model.dtos.conversation import Route
     from engram.domain_model.dtos.expense import ExpenseInput
 
     class FakeModel:
-        async def generate(self, prompt, schema):
-            assert schema is Route
-            return Route(operation="clarify")
+        async def chat(self, messages, schema):
+            assert schema is Decision
+            text = messages[-1]["content"]
+            if "write a poem" in text or "and delete" in text:
+                return Decision(operation="clarify")
+            return Decision(
+                operation="total" if text.startswith("How much") else "list"
+            )
 
     path = tmp_path / "db"
     migrate(path)

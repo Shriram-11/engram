@@ -111,6 +111,8 @@ export type Insights = {
   bullets: { evidence_id: string; text: string }[];
 };
 export type Conversation = {
+  conversation_id?: string;
+  active_confirmation?: { token: string; tool: string };
   status: "completed" | "confirmation" | "clarification" | "cancelled";
   tool: string | null;
   arguments: Record<string, unknown> | null;
@@ -212,8 +214,11 @@ export const api = {
     request<Expense>(`/expenses/${id}`, json("PUT", data)),
   remove: (id: number) =>
     request<void>(`/expenses/${id}`, { method: "DELETE" }),
-  conversation: (text: string) =>
-    request<Conversation>("/conversation", json("POST", { text })),
+  conversation: (text: string, conversationId?: string) =>
+    request<Conversation>(
+      "/conversation",
+      json("POST", { text, conversation_id: conversationId }),
+    ),
   confirm: (token: string, cancel = false) =>
     request<Conversation>(
       "/conversation/confirm",
