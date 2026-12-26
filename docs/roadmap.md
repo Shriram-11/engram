@@ -54,16 +54,18 @@ See the [finance concept reference](../plans/finance-overview-concept.png) and [
 
 ### Expense conversation reliability · before 4.1
 
-Use the expense workflows to verify the shared conversation design before adding modules. The model selects a registered tool and proposes its arguments in one step. Application services validate arguments, resolve dates and targets, and apply confirmed writes. A conversation can carry a draft and query filters into a follow-up.
+Improve expense chat with the current router and local model. Carry a draft and query filters into follow-ups. Application services continue to validate arguments, resolve dates and targets, and apply confirmed writes.
 
 | Milestone | Outcome | Completion check |
 |---|---|---|
 | A.1 | Measure the current agent | Run the same model on one-turn and multi-turn cases with a fixed clock and disposable ledger. Record failures by turn, incorrect fields, writes and latency. |
-| A.2 | Select typed tools | Compare draft and query decisions with the baseline on informal wording. Verify that malformed actions reach no handler. |
-| A.3 | Continue a conversation | Answer a clarification, correct a preview, and refine a previous query. Verify that separate chats have separate state and that only the current confirmed preview can write. |
-| A.4 | Migrate expense operations | Run list, total, comparison, create, edit and delete through the shared decision path. Recheck the baseline and verify the complete capture flow in the browser. |
+| A.2 | Select typed tools · future improvement | Compare one-call decisions with the baseline on informal wording. Verify that malformed actions reach no handler. |
+| A.3 | Continue a conversation · next | With the current router, capture a straightforward expense with a blank note unless the user supplies one. Answer a clarification, correct a preview, and refine a previous query. Verify that chats stay separate and only the current confirmed preview can write. |
+| A.4 | Extend conversation handling across expense operations | Apply the A.3 handling to the existing expense tool paths. Recheck list, total, comparison, create, edit and delete, and verify the complete capture flow in the browser. |
 
-A.1 is complete. A.2 is paused after the first prototype failed the live model checks. The prototype is saved on `codex/conversation-agent-prototype` at `b77da29`. Next, evaluate a compact capture decision schema on both complete and incomplete expense requests. Verify that the model retains supplied fields and leaves the note blank unless the user supplied one. Use the versioned evaluation before trying the full tool catalog again. A.3 and A.4 remain open.
+A.1 is complete. A.3 and A.4 use the existing separate routing and extraction calls. The standard capture evaluation passed 7/7 cases on `qwen2.5:3b`. Chat still missed “450 for cab yesterday,” and a follow-up containing just “₹450” could not complete an earlier draft. Those are regression cases for A.3.
+
+The A.2 prototype at `b77da29` on `codex/conversation-agent-prototype` demonstrated that a structured model response can carry a tool choice and arguments. The live model still misclassified some basic requests and returned incomplete or misplaced arguments. When revisiting A.2, start with a compact capture schema and evaluate it against the existing path before adding the full tool catalog.
 
 Local reference: `../local-agent/app/chat.py` demonstrates assembling recent messages for the model. Engram also needs structured draft and tool state for ledger operations.
 
