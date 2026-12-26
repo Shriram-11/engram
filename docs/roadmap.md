@@ -60,10 +60,10 @@ Improve expense chat with the current router and local model. Carry a draft and 
 |---|---|---|
 | A.1 | Measure the current agent | Run the same model on one-turn and multi-turn cases with a fixed clock and disposable ledger. Record failures by turn, incorrect fields, writes and latency. |
 | A.2 | Select typed tools · future improvement | Compare one-call decisions with the baseline on informal wording. Verify that malformed actions reach no handler. |
-| A.3 | Continue a conversation · next | With the current router, capture a straightforward expense with a blank note unless the user supplies one. Answer a clarification, correct a preview, and refine a previous query. Verify that chats stay separate and only the current confirmed preview can write. |
-| A.4 | Extend conversation handling across expense operations | Apply the A.3 handling to the existing expense tool paths. Recheck list, total, comparison, create, edit and delete, and verify the complete capture flow in the browser. |
+| A.3 | Continue a conversation · verified | With the current router, capture a straightforward expense with a blank note unless the user supplies one. Answer a clarification, correct a preview, and refine a previous query. Verify that chats stay separate and only the current confirmed preview can write. |
+| A.4 | Extend conversation handling across expense operations · next | Continue ambiguous edits and deletes with a short reply selecting a displayed expense ID, then confirm the exact row. Recheck list, total, comparison, create, edit and delete, and verify the complete flow in the browser. |
 
-A.1 is complete. A.3 and A.4 use the existing separate routing and extraction calls. The standard capture evaluation passed 7/7 cases on `qwen2.5:3b`. Chat still missed “450 for cab yesterday,” and a follow-up containing just “₹450” could not complete an earlier draft. Those are regression cases for A.3.
+A.1 and A.3 are complete. A.3 uses the existing separate routing and extraction calls. On `qwen2.5:3b`, the supplemental A.3 evaluation passed 20/20 turns and the original v2 evaluation passed 24/24. A.4 remains open. A short candidate-selection reply should resolve only an ID shown in the current chat and should produce a new confirmation before any write.
 
 The A.2 prototype at `b77da29` on `codex/conversation-agent-prototype` demonstrated that a structured model response can carry a tool choice and arguments. The live model still misclassified some basic requests and returned incomplete or misplaced arguments. When revisiting A.2, start with a compact capture schema and evaluate it against the existing path before adding the full tool catalog.
 

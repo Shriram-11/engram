@@ -1,12 +1,15 @@
+import asyncio
 import re
 import secrets
 import time
 from calendar import month_name, monthrange
 from collections.abc import Callable
+from dataclasses import dataclass, field
 from datetime import date, datetime
+from decimal import Decimal, InvalidOperation
 from typing import Any
 
-from engram.domain_model.dtos.capture import CapturePreview
+from engram.domain_model.dtos.capture import Extraction, ProposedExpense
 from engram.domain_model.dtos.conversation import (
     CompareArgs,
     CreateArgs,
@@ -17,7 +20,7 @@ from engram.domain_model.dtos.conversation import (
 )
 from engram.domain_model.dtos.expense import ExpenseInput, ExpenseOutput
 from engram.domain_model.errors import ConfirmationError, ToolDispatchError
-from engram.domain_model.expense_values import LOCAL
+from engram.domain_model.expense_values import LOCAL, Category
 from engram.services.capture import CaptureService
 from engram.services.expenses import ExpenseService
 from engram.services.natural_dates import DAY_PATTERN, HINT, MATCH, parse_day
@@ -89,6 +92,20 @@ def _ground_read_dates(text: str, filters: dict, today: date) -> bool:
     return True
 
 
+@dataclass
+class ConversationState:
+    expires: float
+    lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+    draft: ProposedExpense | None = None
+    source: str = ""
+    expected: str | None = None
+    token: str | None = None
+    tool: str | None = None
+    read_filters: dict[str, str] | None = None
+    read_text: str | None = None
+    read_operation: str | None = None
+
+
 class ConversationService:
     def __init__(
         self,
@@ -109,6 +126,7 @@ class ConversationService:
         self.registry.register("edit", MutationArgs, self._edit)
         self.registry.register("delete", TargetArgs, self._delete)
         self.pending: dict[str, tuple[float, str, Any]] = {}
+        self.conversations: dict[str, ConversationState] = {}
 
     async def _create(self, args: CreateArgs) -> list[ExpenseOutput]:
         return await self.expenses.create_many(args.records)
@@ -218,9 +236,32 @@ class ConversationService:
         return await self._mutation(args, "delete")
 
     async def confirm(self, token: str, cancel: bool = False) -> dict:
+        state = next(
+            (state for state in self.conversations.values() if state.token == token),
+            None,
+        )
+        if state is not None:
+            async with state.lock:
+                return await self._confirm(token, cancel, state)
+        return await self._confirm(token, cancel, None)
+
+    async def _confirm(
+        self, token: str, cancel: bool, state: ConversationState | None
+    ) -> dict:
         entry = self.pending.pop(token, None)
-        if entry is None or entry[0] <= time.monotonic():
+        now = time.monotonic()
+        if (
+            entry is None
+            or entry[0] <= now
+            or (state is not None and state.expires <= now)
+        ):
             raise ConfirmationError("Confirmation is invalid, expired, or already used")
+        if state is not None:
+            state.token = None
+            state.tool = None
+            state.draft = None
+            state.expected = None
+            state.source = ""
         if cancel:
             return {"status": "cancelled"}
         _, operation, payload = entry
@@ -245,16 +286,189 @@ class ConversationService:
             else {"deleted_id": before.id},
         }
 
-    async def converse(self, text: str) -> dict:
+    def _state(self, conversation_id: str | None) -> tuple[str, ConversationState]:
+        now = time.monotonic()
+        for key, value in list(self.conversations.items()):
+            if value.expires <= now and not value.lock.locked():
+                self.pending.pop(value.token, None)
+                del self.conversations[key]
+        state = self.conversations.get(conversation_id or "")
+        if state is None:
+            if len(self.conversations) >= 256:
+                key = next(
+                    (
+                        key
+                        for key, value in self.conversations.items()
+                        if not value.lock.locked()
+                    ),
+                    None,
+                )
+                if key is None:
+                    raise ToolDispatchError("Too many active conversations")
+                evicted = self.conversations.pop(key)
+                self.pending.pop(evicted.token, None)
+            conversation_id = secrets.token_urlsafe(32)
+            state = ConversationState(expires=now + 300)
+            self.conversations[conversation_id] = state
+        state.expires = now + 300
+        return conversation_id, state
+
+    async def converse(self, text: str, conversation_id: str | None = None) -> dict:
+        conversation_id, state = self._state(conversation_id)
+        async with state.lock:
+            result = await self._converse(text, state)
+            if result.get("status") == "confirmation":
+                if state.token and state.token != result["token"]:
+                    self.pending.pop(state.token, None)
+                state.token = result["token"]
+                state.tool = result.get("tool")
+                if state.tool != "create":
+                    state.draft = None
+                    state.expected = None
+                    state.source = ""
+            result["conversation_id"] = conversation_id
+            if state.token and result.get("token") != state.token:
+                if (
+                    state.token in self.pending
+                    and self.pending[state.token][0] > time.monotonic()
+                ):
+                    result["active_confirmation"] = {
+                        "token": state.token,
+                        "tool": state.tool,
+                    }
+                else:
+                    state.token = None
+                    state.tool = None
+            return result
+
+    def _preview_draft(self, state: ConversationState) -> dict:
+        assert state.draft is not None
+        for field_name in ("name", "amount"):
+            if not getattr(state.draft, field_name):
+                state.expected = field_name
+                question = {
+                    "name": "What was the expense for?",
+                    "amount": "How much was it?",
+                }[field_name]
+                return {
+                    "status": "clarification",
+                    "tool": "create",
+                    "message": question,
+                }
+        state.expected = None
+        if not state.draft.category:
+            state.draft.category = Category.other.value
+        preview = self.capture.validate_extraction(
+            state.source, Extraction(records=[state.draft], clarification=None)
+        )
+        if preview.status != "ready":
+            if preview.clarification and "date" in preview.clarification.lower():
+                state.expected = "date"
+            return {
+                "status": "clarification",
+                "tool": "create",
+                "message": preview.clarification,
+            }
+        arguments = {
+            "records": [record.model_dump(mode="json") for record in preview.records]
+        }
+        return {
+            "status": "confirmation",
+            "tool": "create",
+            "arguments": arguments,
+            "defaults": preview.defaults,
+            "token": self._token("create", arguments),
+        }
+
+    def _draft_reply(self, text: str, state: ConversationState) -> dict | None:
+        if state.draft is None:
+            return None
+        amount = re.fullmatch(
+            r"\s*(?:(?:actually|sorry)[, ]+)?(?:(?:it was|it is|it’s|it's|its|i paid|make that)\s+)?(?:[\u20b9]|INR\s*)?(\d+(?:,\d{3})*(?:\.\d{1,2})?)\s*(?:INR|rupees?)?[.!]?\s*",
+            text,
+            re.I,
+        )
+        if amount and (
+            state.expected == "amount" or (state.token and state.tool == "create")
+        ):
+            if state.token:
+                self.pending.pop(state.token, None)
+                state.token = None
+            state.draft.amount = amount.group(1).replace(",", "")
+            if "₹" in text or re.search(r"\b(?:INR|rupees?)\b", text, re.I):
+                state.draft.currency = "INR"
+            if state.draft.currency == "INR" and "INR" not in state.source:
+                state.source += " INR"
+            return self._preview_draft(state)
+        if state.expected == "date":
+            date_reply = re.fullmatch(
+                r"\s*(?:(?:i mean|actually|sorry)[, ]+)?(" + DAY_PATTERN + r")[.!]?\s*",
+                text,
+                re.I,
+            )
+            if date_reply:
+                state.draft.date_expression = date_reply.group(1)
+                state.source = (
+                    HINT.sub("", MATCH.sub("", state.source))
+                    + " "
+                    + date_reply.group(1)
+                )
+                return self._preview_draft(state)
+        if (
+            state.expected == "name"
+            and re.fullmatch(r"[\w][\w -]{0,98}[.!]?", text.strip(), re.UNICODE)
+            and not re.search(
+                r"\b(?:list|show|delete|remove|edit|change|update|total|compare|expense|expenses|write|tell|find|what|how|when|why)\b",
+                text,
+                re.I,
+            )
+        ):
+            state.draft.name = text.strip().rstrip(".!")
+            return self._preview_draft(state)
+        return None
+
+    async def _converse(self, text: str, state: ConversationState) -> dict:
+        reply = self._draft_reply(text, state)
+        if reply is not None:
+            return reply
+        refinement = re.fullmatch(
+            r"\s*(?:just|only|what about|how about)\s+(\w+)[?!.]?\s*", text, re.I
+        )
+        if refinement and state.read_filters is not None and state.read_operation:
+            try:
+                category = Category(refinement.group(1).lower())
+            except ValueError:
+                pass
+            else:
+                arguments = {**state.read_filters, "category": category.value}
+                result = await self.registry.dispatch(state.read_operation, arguments)
+                state.read_filters = arguments
+                state.read_text = text
+                return {
+                    "status": "completed",
+                    "tool": state.read_operation,
+                    "arguments": arguments,
+                    "data": result,
+                }
         current_day = self.clock()
+        followup = bool(
+            state.read_filters is not None
+            and re.match(r"\s*(?:and|what about|how about|only|just)\b", text, re.I)
+        )
         today = current_day.isoformat()
         prompt = (
             "Classify the user's request for an expense tracker. "
             "Choose list for showing records, total for spending totals, compare for two periods, "
             "create for recording new expenses, edit for changing a record, delete for removing one. "
             "Choose unsupported for unrelated tasks and clarify for unclear or mixed operations. "
+            "Short reports of a purchase are create even without 'spent' or an amount. "
             "Examples: 'what did I spend on yesterday' => list; 'what did I spent on' => list; 'how much did I spend' => total; "
-            "'spent 250 INR on groceries yesterday' => create; 'delete expense 1' => delete; 'write a poem' => unsupported. Request: "
+            "'90 for parking today' => create; 'paid for lunch' => create; 'spent 250 INR on groceries yesterday' => create; 'delete expense 1' => delete; 'write a poem' => unsupported. Request: "
+            + (
+                ("Previous query: " + state.read_text + ". Follow-up: ")
+                if followup and state.read_text
+                else ""
+            )
             + text
         )
         direct_read = _plain_dated_read(text)
@@ -344,6 +558,16 @@ class ConversationService:
                 "tool": route.operation,
                 "message": "Please provide a complete date, such as 15 December 2026, or a date range.",
             }
+        if route.operation in {"list", "total"} and followup:
+            for key in ("start", "end", "category", "currency", "name"):
+                if key in {"start", "end"} and MATCH.search(text):
+                    continue
+                if (
+                    state.read_filters
+                    and key in state.read_filters
+                    and key not in filters
+                ):
+                    filters[key] = state.read_filters[key]
         if route.operation == "compare":
             occurrences = [
                 (match.start(), match.group())
@@ -369,28 +593,106 @@ class ConversationService:
                     "message": "Please specify two distinct months and years in order.",
                 }
         if route.operation == "create":
-            preview: CapturePreview = await self.capture.preview(text)
-            if preview.status != "ready":
-                return {
-                    "status": "clarification",
-                    "tool": "create",
-                    "message": preview.clarification,
+            extracted = await self.capture.extract(text, conversation=True)
+            for record in extracted.records:
+                for field_name in ("amount", "category", "currency", "date_expression"):
+                    value = getattr(record, field_name)
+                    if value and value.strip().casefold() == "null":
+                        setattr(record, field_name, None)
+            note = re.search(
+                r"(?:\b(?:note|memo|description)\s*[:=-]\s*|"
+                r"[.!?\n]\s*(?:note|memo|description)\s+)(.+)$",
+                text,
+                re.I,
+            )
+            expense_text = text[: note.start()].rstrip(" ,;") if note else text
+            if state.token:
+                self.pending.pop(state.token, None)
+                state.token = None
+            state.draft = None
+            state.expected = None
+            if len(extracted.records) != 1:
+                for record in extracted.records:
+                    record.description = None
+                preview = self.capture.validate_extraction(expense_text, extracted)
+                if preview.status != "ready":
+                    return {
+                        "status": "clarification",
+                        "tool": "create",
+                        "message": preview.clarification,
+                    }
+                arguments = {
+                    "records": [
+                        record.model_dump(mode="json") for record in preview.records
+                    ]
                 }
-            arguments = {
-                "records": [
-                    record.model_dump(mode="json") for record in preview.records
-                ]
-            }
-            return {
-                "status": "confirmation",
-                "tool": "create",
-                "arguments": arguments,
-                "defaults": preview.defaults,
-                "token": self._token("create", arguments),
-            }
+                return {
+                    "status": "confirmation",
+                    "tool": "create",
+                    "arguments": arguments,
+                    "defaults": preview.defaults,
+                    "token": self._token("create", arguments),
+                }
+            row = extracted.records[0]
+            if row.name and not any(
+                len(word) > 2
+                and re.search(r"\b" + re.escape(word) + r"\b", expense_text, re.I)
+                for word in re.findall(r"[\w]+", row.name)
+            ):
+                row.name = None
+            row.description = note.group(1).strip() if note else None
+            number_pattern = r"(?<![\w.+-])\d+(?:,\d{3})*(?:\.\d+)?(?!\w|\.\d)"
+            undated = MATCH.sub("", expense_text)
+            numbers = re.findall(number_pattern, undated)
+            marked = re.findall(
+                r"(?<![+\-])(?:[\u20b9$\u20ac\u00a3]|\b(?:INR|USD|EUR|GBP)\s*)\s*("
+                + number_pattern
+                + r")|("
+                + number_pattern
+                + r")\s*(?:INR|USD|EUR|GBP|rupees?)\b",
+                undated,
+                re.I,
+            )
+            amount = row.amount
+            alternatives = len(numbers) > 1 and re.search(
+                r"\b(?:either|or)\b", undated, re.I
+            )
+            if len(marked) == 1 and not alternatives:
+                amount = next(value for value in marked[0] if value)
+                numbers = [amount]
+            try:
+                amount_matches = bool(
+                    amount
+                    and len(numbers) == 1
+                    and Decimal(amount.replace(",", ""))
+                    == Decimal(numbers[0].replace(",", ""))
+                )
+            except InvalidOperation:
+                amount_matches = False
+            if amount_matches and amount:
+                row.amount = amount.replace(",", "")
+            else:
+                row.amount = None
+            if len(numbers) > 1:
+                expense_text = (
+                    re.sub(
+                        number_pattern,
+                        "",
+                        MATCH.sub(lambda m: " " * len(m.group()), expense_text),
+                    )
+                    + " "
+                    + " ".join(m.group() for m in MATCH.finditer(expense_text))
+                )
+            state.draft = row
+            state.source = expense_text
+            return self._preview_draft(state)
         result = await self.registry.dispatch(route.operation, arguments)
         if route.operation in {"edit", "delete"}:
             return {"tool": route.operation, "arguments": arguments, **result}
+        if route.operation in {"list", "total"}:
+            state.read_filters = dict(arguments)
+            state.read_text = text
+            state.read_operation = route.operation
         return {
             "status": "completed",
             "tool": route.operation,

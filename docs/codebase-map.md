@@ -109,12 +109,14 @@ Strictly **what is where** and **what was learned**. Read this before grepping o
 ## Conversation
 
 - `services/tools.py`: allowlisted typed dispatcher; create shares `ExpenseService.create_many` with capture save.
-- `services/conversation.py`, `domain_model/dtos/conversation.py`, `controllers/conversation.py`: model intent/argument selection, deterministic expense tools, `/api/conversation` and `/api/conversation/confirm`.
+- `services/conversation.py`, `domain_model/dtos/conversation.py`, `controllers/conversation.py`: the existing intent router and argument extraction, deterministic expense tools, `/api/conversation` and `/api/conversation/confirm`. Pass back `conversation_id` to continue a draft or refine a read. `active_confirmation` identifies a retained preview when the latest response has no new token.
+- Conversation state is bounded, in process and expires after five minutes of inactivity. Each state serializes its turns and confirmation. A corrected preview replaces its token. The drawer binds the confirmation controls to the matching preview card.
 - Confirmation tokens are in-process, bounded, single-use and expire after five minutes. Edits/deletes compare the full preview snapshot and mutate under SQLite `BEGIN IMMEDIATE`. Migration v3 preserves rows and uses AUTOINCREMENT to prevent ID reuse.
 - List and total tools share the natural-date parser with capture and resolve inclusive ranges deterministically. Unsupported temporal phrases prompt clarification. Date filtering must never silently broaden an explicitly dated query.
 - Unambiguous dated expense-history questions can use the read-only dispatcher directly. Other requests go through the model intent and argument schemas. A fixed-date regression covers informal wording and punctuation in a request for expenses on 18 December.
 - `backend/eval/conversation-v1.json` / `run_conversation.py`: disposable seeded fixed-clock model evaluation. Qwen 2.5 3B Q4_K_M local run: 26/26 checks and 8/8 exact synthetic cases, warm 0.58–1.88 seconds; this small dataset does not establish general reliability.
 - `backend/eval/conversation-v2.json` / `run_conversation_v2.py`: fixed-clock conversations that check descriptions, short replies, preview replacement, confirmation and ledger effects. Each case uses its own disposable database.
+- `backend/eval/conversation-a3.json` / `run_conversation_a3.py`: supplemental cases for shorthand capture, draft corrections and scoped query refinements.
 
 **Dashboard theme:** Semantic CSS variables supply component colors and native color scheme. The header theme toggle stores the selection in localStorage as `engram-theme`; Chart.js colors follow the active theme. Dark is the default.
 

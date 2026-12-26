@@ -1,5 +1,11 @@
 # Changelog
 
+## A.3 · Expense chat follow-ups
+
+- Expense chat now captures shorthand such as “450 for cab yesterday,” keeps a draft across clarifications, and replaces the confirmation when the amount changes. Notes come from a separate note in the request. Short read refinements retain the previous date and currency filters.
+- On `qwen2.5:3b` Q4_K_M (digest `357c53fb659c`, 2.2 GB loaded on GPU), the original conversation v2 eval passed 24/24 turns and the A.3 suite passed 20/20. Capture v1 passed 7/7 cases and conversation v1 passed 9/9 cases. Warm turns needing inference took about 0.6–2.5 s, while short amount replies ran without inference.
+- Passed 116 backend tests, Ruff, Svelte check, and the frontend build. Headless Chrome verified shorthand capture, cancellation, a short amount reply, a corrected preview, and a single confirmed save with the original date. The existing Starlette/httpx deprecation warning remains.
+
 ## Expense conversation reliability · baseline
 
 - Added a versioned evaluation for short replies, optional notes, corrections, query filters and confirmation effects. Each case runs against a disposable ledger with a fixed clock.

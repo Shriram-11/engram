@@ -63,6 +63,7 @@ class Route(StrictModel):
 
 
 class ConversationRequest(StrictModel):
+    conversation_id: str | None = Field(default=None, min_length=1, max_length=256)
     text: str = Field(min_length=1, max_length=10000, pattern=r".*\S.*")
 
 
@@ -72,6 +73,8 @@ class ConfirmationRequest(StrictModel):
 
 
 class ConversationResponse(StrictModel):
+    conversation_id: str | None = None
+    active_confirmation: dict[str, str] | None = None
     status: Literal["completed", "confirmation", "clarification", "cancelled"]
     tool: str | None = None
     arguments: dict | None = None

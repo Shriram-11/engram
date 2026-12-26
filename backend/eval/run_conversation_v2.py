@@ -32,6 +32,20 @@ def lookup(value: object, path: str) -> object:
 
 
 def matches(value: object, expected: object) -> bool:
+    if isinstance(expected, dict) and "contains_any" in expected:
+        return isinstance(value, str) and any(
+            word.casefold() in value.casefold() for word in expected["contains_any"]
+        )
+    if isinstance(expected, dict) and "contains" in expected:
+        return (
+            isinstance(value, str)
+            and expected["contains"].casefold() in value.casefold()
+        )
+    if isinstance(expected, dict) and "casefold" in expected:
+        return (
+            isinstance(value, str)
+            and value.casefold() == expected["casefold"].casefold()
+        )
     if isinstance(expected, dict) and "decimal" in expected:
         try:
             return Decimal(str(value)) == Decimal(expected["decimal"])

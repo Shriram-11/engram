@@ -28,7 +28,7 @@ class ConversationController:
         )
 
     async def converse(self, data: ConversationRequest) -> dict:
-        return await self.service.converse(data.text)
+        return await self.service.converse(data.text, data.conversation_id)
 
     async def confirm(self, data: ConfirmationRequest) -> dict:
         return await self.service.confirm(data.token, data.cancel)
