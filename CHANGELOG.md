@@ -5,6 +5,7 @@
 - Added a versioned evaluation for short replies, optional notes, corrections, query filters and confirmation effects. Each case runs against a disposable ledger with a fixed clock.
 - On the original agent, `qwen2.5:3b` Q4_K_M (digest `357c53fb659c`, 1.9 GB on disk, 2.2 GB loaded on GPU) passed 14/24 turns and 3/8 scenarios. Warm model turns took 0.59–2.31 s. The original nine-case suite passed despite a preview copying the whole input into the description.
 - Baseline backend suite passed 89 tests with the existing Starlette/httpx deprecation warning. Ruff lint and formatting passed for the evaluation runner.
+- An early one-call prototype passed 9/24 turns and 1/8 scenarios on the same model. A typed revision failed both capture scenarios attempted before the run stopped. In headless Chrome, “Paid for the cab yesterday” returned a read-filter clarification. The typed revision passed 94 backend tests and failed the implicit-note regression. Ruff and frontend checks passed. The prototype is preserved separately for follow-up.
 
 ## Manual batch expenses
 

@@ -63,6 +63,8 @@ Use the expense workflows to verify the shared conversation design before adding
 | A.3 | Continue a conversation | Answer a clarification, correct a preview, and refine a previous query. Verify that separate chats have separate state and that only the current confirmed preview can write. |
 | A.4 | Migrate expense operations | Run list, total, comparison, create, edit and delete through the shared decision path. Recheck the baseline and verify the complete capture flow in the browser. |
 
+A.1 is complete. A.2 is paused after the first prototype failed the live model checks. The prototype is saved on `codex/conversation-agent-prototype` at `b77da29`. Next, evaluate a compact capture decision schema on both complete and incomplete expense requests. Verify that the model retains supplied fields and leaves the note blank unless the user supplied one. Use the versioned evaluation before trying the full tool catalog again. A.3 and A.4 remain open.
+
 Local reference: `../local-agent/app/chat.py` demonstrates assembling recent messages for the model. Engram also needs structured draft and tool state for ledger operations.
 
 ### Module milestones
