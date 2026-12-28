@@ -117,6 +117,7 @@ Strictly **what is where** and **what was learned**. Read this before grepping o
 - Unambiguous dated expense-history questions can use the read-only dispatcher directly. Other requests go through the model intent and argument schemas. A fixed-date regression covers informal wording and punctuation in a request for expenses on 18 December.
 - `backend/eval/conversation-v1.json` / `run_conversation.py`: disposable seeded fixed-clock model evaluation. Qwen 2.5 3B Q4_K_M local run: 26/26 checks and 8/8 exact synthetic cases, warm 0.58–1.88 seconds; this small dataset does not establish general reliability.
 - `backend/eval/conversation-v2.json` / `run_conversation_v2.py`: fixed-clock conversations that check descriptions, short replies, preview replacement, confirmation and ledger effects. Each case uses its own disposable database.
+- `backend/eval/run_a2_tool_selection.py`: runs 16 identical raw tool-decision cases on the two installed comparison models. Pass the A.2 `backend/src` directory from `b77da29` with `--source`. `--schema archived` uses the original shared arguments and `--schema discriminated` selects the per-operation schema. The benchmark stops before tool dispatch or ledger access.
 - `backend/eval/conversation-a3.json` / `run_conversation_a3.py`: supplemental cases for shorthand capture, draft corrections and scoped query refinements.
 - `backend/eval/conversation-a4.json` / `run_conversation_a4.py`: supplemental cases for short candidate selection and exact ledger effects for edits and deletes.
 

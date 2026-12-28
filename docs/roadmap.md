@@ -59,13 +59,15 @@ Improve expense chat with the current router and local model. Carry a draft and 
 | Milestone | Outcome | Completion check |
 |---|---|---|
 | A.1 | Measure the current agent | Run the same model on one-turn and multi-turn cases with a fixed clock and disposable ledger. Record failures by turn, incorrect fields, writes and latency. |
-| A.2 | Select typed tools · future improvement | Compare one-call decisions with the baseline on informal wording. Verify that malformed actions reach no handler. |
+| A.2 | Select typed tools · deferred | On the dedicated one-call benchmark, pass at least 15/16 cases overall and all five capture cases, with zero invented amounts or IDs. Verify that malformed actions reach no handler before enabling the path. |
 | A.3 | Continue a conversation · verified | With the current router, capture a straightforward expense with a blank note unless the user supplies one. Answer a clarification, correct a preview, and refine a previous query. Verify that chats stay separate and only the current confirmed preview can write. |
 | A.4 | Extend conversation handling across expense operations · verified | Continue ambiguous edits and deletes with a short reply selecting a displayed expense ID, then confirm the exact row. Recheck list, total, comparison, create, edit and delete, and verify the complete flow in the browser. |
 
-A.1, A.3 and A.4 are complete. They use the existing separate routing and extraction calls. On `qwen2.5:3b`, the supplemental A.3 evaluation passed 20/20 turns and the original v2 evaluation passed 24/24. A.4 verifies that a short candidate-selection reply resolves only an ID shown in the current chat and produces a new confirmation before any write.
+A.1, A.3 and A.4 are complete. Keep `qwen2.5:3b` as the default for the current router. It passed 24/24 v2 turns, 20/20 A.3 turns and 6/6 A.4 turns using separate routing and extraction calls. A.4 verifies that a short candidate-selection reply resolves only an ID shown in the current chat and produces a new confirmation before any write.
 
-The A.2 prototype at `b77da29` on `codex/conversation-agent-prototype` demonstrated that a structured model response can carry a tool choice and arguments. The live model still misclassified some basic requests and returned incomplete or misplaced arguments. When revisiting A.2, start with a compact capture schema and evaluate it against the existing path before adding the full tool catalog.
+The A.2 prototype at `b77da29` on `codex/conversation-agent-prototype` is the baseline for the 16-case raw-decision benchmark. The per-operation schema moved capture fields into `records` in all five capture cases for both models. Exact scores rose from 4/16 to 5/16 with Qwen 2.5 3B and from 2/16 to 3/16 with Llama 3 8B Lexi. Both scored 0/5 on exact capture. A model upgrade is unnecessary for the current router, and the larger model did not improve this A.2 benchmark.
+
+When revisiting A.2, start with capture and validate the amount against the supplied text. Keep missing amounts unset, ask for the missing detail, and accept a description only when the user supplies a note. Resolve dates from the original expression and validate categories against Engram's supported values. Use the active draft to distinguish a correction from a new expense. Before expanding to the remaining tools, verify that read filters retain their requested scope and ambiguous mutations ask for clarification.
 
 Local reference: `../local-agent/app/chat.py` demonstrates assembling recent messages for the model. Engram also needs structured draft and tool state for ledger operations.
 

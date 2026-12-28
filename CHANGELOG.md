@@ -1,5 +1,11 @@
 # Changelog
 
+## A.2 · One-call schema benchmark
+
+- Added a standalone benchmark for raw A.2 tool decisions. It uses the archived prototype prompt, keeps the 16 cases and model settings fixed, and compares the shared argument schema with a per-operation schema before any tool dispatch.
+- Both models went from 0/5 to 5/5 on placing capture arguments in `records`. Exact results moved from 4/16 to 5/16 on `qwen2.5:3b` and from 2/16 to 3/16 on Llama 3 8B Lexi Q5_K_M. Both remained at 0/5 on exact capture, and both supplied an invented amount for a partial expense under the new schema.
+- `qwen2.5:3b` remains sufficient for the current router, which passed 24/24 v2 turns, 20/20 A.3 turns and 6/6 A.4 turns. A.2 stays deferred pending better grounding of fields and follow-up intent. The per-operation schema is available in the benchmark only.
+
 ## A.4 · Expense chat candidate selection
 
 - An ambiguous edit or deletion now accepts a displayed `#ID` as a follow-up in the same chat. The existing confirmation flow shows the selected row and applies the original change. A changed or missing candidate requires a fresh request.
