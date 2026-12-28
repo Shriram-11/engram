@@ -144,6 +144,23 @@ async def test_new_ambiguous_mutation_revokes_previous_preview_and_replaces_sele
 
 
 @pytest.mark.anyio
+async def test_new_ambiguous_mutation_replaces_previous_selection(tmp_path):
+    service, database = await make_service(tmp_path / "db")
+    try:
+        first = await service.converse("Change bus amount to 25 INR")
+        second = await service.converse("Delete bus", first["conversation_id"])
+        assert second["status"] == "clarification" and second["tool"] == "delete"
+        preview = await service.converse("#1", first["conversation_id"])
+        assert preview["status"] == "confirmation" and preview["tool"] == "delete"
+        assert preview["before"]["id"] == 1
+        assert await ledger(service) == {1: 1000, 2: 2000, 3: 3000}
+        await service.confirm(preview["token"])
+        assert await ledger(service) == {2: 2000, 3: 3000}
+    finally:
+        await database.close()
+
+
+@pytest.mark.anyio
 async def test_read_preserves_selection_and_stale_snapshot_rejects_confirm(tmp_path):
     service, database = await make_service(tmp_path / "db")
     try:
