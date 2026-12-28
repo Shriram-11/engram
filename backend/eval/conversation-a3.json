@@ -1,0 +1,64 @@
+{
+  "version": "A.3",
+  "clock": "2026-12-18",
+  "cases": [
+    {
+      "name": "short cab expense",
+      "turns": [
+        {"text": "450 for cab yesterday", "expect": {"status": "confirmation", "tool": "create", "arguments.records.0.name": "cab", "arguments.records.0.amount": {"decimal": "450"}, "arguments.records.0.description": "", "arguments.records.0.expense_date": "2026-12-17"}, "count": 0},
+        {"action": "confirm", "expect": {"status": "completed", "data.0.amount_minor": 45000, "data.0.description": ""}, "count": 1}
+      ]
+    },
+    {
+      "name": "cab amount clarification and correction",
+      "turns": [
+        {"text": "Paid for the cab yesterday", "expect": {"status": "clarification", "tool": "create", "message": {"contains_any": ["amount", "how much"]}}, "count": 0},
+        {"text": "₹450", "expect": {"status": "confirmation", "tool": "create", "arguments.records.0.name": "cab", "arguments.records.0.amount": {"decimal": "450"}, "arguments.records.0.description": "", "arguments.records.0.expense_date": "2026-12-17"}, "count": 0},
+        {"text": "Actually, it was ₹480", "expect": {"status": "confirmation", "tool": "create", "arguments.records.0.name": "cab", "arguments.records.0.amount": {"decimal": "480"}, "arguments.records.0.description": "", "arguments.records.0.expense_date": "2026-12-17"}, "count": 0},
+        {"action": "confirm_previous", "expect_error": "ConfirmationError", "count": 0},
+        {"action": "confirm", "expect": {"status": "completed", "data.0.amount_minor": 48000, "data.0.description": ""}, "count": 1}
+      ]
+    },
+    {
+      "name": "missing expense title",
+      "turns": [
+        {"text": "Paid ₹75 yesterday", "expect": {"status": "clarification", "tool": "create", "message": {"contains_any": ["name", "expense for"]}}, "count": 0},
+        {"text": "Coffee", "expect": {"status": "confirmation", "tool": "create", "arguments.records.0.name": {"casefold": "coffee"}, "arguments.records.0.amount": {"decimal": "75"}, "arguments.records.0.description": "", "arguments.records.0.expense_date": "2026-12-17"}, "count": 0}
+      ]
+    },
+    {
+      "name": "explicit note survives amount correction",
+      "turns": [
+        {"text": "450 INR for cab yesterday. Note: airport pickup", "expect": {"status": "confirmation", "arguments.records.0.description": "airport pickup"}, "count": 0},
+        {"text": "Actually, it was ₹480", "expect": {"status": "confirmation", "arguments.records.0.amount": {"decimal": "480"}, "arguments.records.0.description": "airport pickup"}, "count": 0},
+        {"action": "confirm_previous", "expect_error": "ConfirmationError", "count": 0},
+        {"action": "confirm", "expect": {"status": "completed", "data.0.description": "airport pickup", "data.0.amount_minor": 48000}, "count": 1}
+      ]
+    },
+    {
+      "name": "dated list category refinement and reset",
+      "seed": true,
+      "turns": [
+        {"text": "List expenses on 15 November 2026", "expect": {"status": "completed", "tool": "list", "data.expenses.length": 1}, "count": 3},
+        {"text": "Just transport", "expect": {"status": "completed", "tool": "list", "arguments.start": "2026-11-15", "arguments.end": "2026-11-15", "arguments.category": "transport", "data.expenses.length": 1}, "absent": ["data.by_currency.USD"], "count": 3},
+        {"text": "Show all expenses", "expect": {"status": "completed", "tool": "list", "data.expenses.length": 3}, "absent": ["arguments.start", "arguments.end"], "count": 3}
+      ]
+    },
+    {
+      "name": "currency retained in a date refinement",
+      "seed": true,
+      "turns": [
+        {"text": "How much did I spend in INR?", "expect": {"status": "completed", "tool": "total", "data.INR.total_minor": 2000}, "absent": ["data.USD"], "count": 3},
+        {"text": "What about yesterday?", "expect": {"status": "completed", "tool": "total", "arguments.currency": "INR", "arguments.start": "2026-12-17", "arguments.end": "2026-12-17"}, "absent": ["data.USD"], "count": 3}
+      ]
+    },
+    {
+      "name": "dated list refinement",
+      "seed": true,
+      "turns": [
+        {"text": "List expenses on 15 November 2026", "expect": {"status": "completed", "tool": "list", "arguments.start": "2026-11-15", "arguments.end": "2026-11-15", "data.expenses.length": 1, "data.by_currency.INR.count": 1}, "absent": ["data.by_currency.USD"], "count": 3},
+        {"text": "What about 16 December 2026?", "expect": {"status": "completed", "tool": "list", "arguments.start": "2026-12-16", "arguments.end": "2026-12-16", "data.expenses.length": 1, "data.by_currency.USD.count": 1}, "absent": ["data.by_currency.INR"], "count": 3}
+      ]
+    }
+  ]
+}

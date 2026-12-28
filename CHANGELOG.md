@@ -1,5 +1,30 @@
 # Changelog
 
+## A.2 · One-call schema benchmark
+
+- Added a standalone benchmark for raw A.2 tool decisions. It uses the archived prototype prompt, keeps the 16 cases and model settings fixed, and compares the shared argument schema with a per-operation schema before any tool dispatch.
+- Both models went from 0/5 to 5/5 on placing capture arguments in `records`. Exact results moved from 4/16 to 5/16 on `qwen2.5:3b` and from 2/16 to 3/16 on Llama 3 8B Lexi Q5_K_M. Both remained at 0/5 on exact capture, and both supplied an invented amount for a partial expense under the new schema.
+- `qwen2.5:3b` remains sufficient for the current router, which passed 24/24 v2 turns, 20/20 A.3 turns and 6/6 A.4 turns. A.2 stays deferred pending better grounding of fields and follow-up intent. The per-operation schema is available in the benchmark only.
+
+## A.4 · Expense chat candidate selection
+
+- An ambiguous edit or deletion now accepts a displayed `#ID` as a follow-up in the same chat. The existing confirmation flow shows the selected row and applies the original change. A changed or missing candidate requires a fresh request.
+- Passed 125 backend tests, Ruff, Svelte check and the frontend build. In headless Chrome, a duplicate-name edit and deletion changed only the rows selected and confirmed. List, total, comparison and the A.3 capture flow also passed.
+- The fixed-clock A.4 evaluation passed 6/6 turns on `qwen2.5:3b` Q4_K_M (digest `357c53fb659c`, 2.2 GB loaded on GPU). The model-led turns took 1.16–1.56 s and short ID replies took at most 0.02 s.
+
+## A.3 · Expense chat follow-ups
+
+- Expense chat now captures shorthand such as “450 for cab yesterday,” keeps a draft across clarifications, and replaces the confirmation when the amount changes. Notes come from a separate note in the request. Short read refinements retain the previous date and currency filters.
+- On `qwen2.5:3b` Q4_K_M (digest `357c53fb659c`, 2.2 GB loaded on GPU), the original conversation v2 eval passed 24/24 turns and the A.3 suite passed 20/20. Capture v1 passed 7/7 cases and conversation v1 passed 9/9 cases. Warm turns needing inference took about 0.6–2.5 s, while short amount replies ran without inference.
+- Passed 116 backend tests, Ruff, Svelte check, and the frontend build. Headless Chrome verified shorthand capture, cancellation, a short amount reply, a corrected preview, and a single confirmed save with the original date. The existing Starlette/httpx deprecation warning remains.
+
+## Expense conversation reliability · baseline
+
+- Added a versioned evaluation for short replies, optional notes, corrections, query filters and confirmation effects. Each case runs against a disposable ledger with a fixed clock.
+- On the original agent, `qwen2.5:3b` Q4_K_M (digest `357c53fb659c`, 1.9 GB on disk, 2.2 GB loaded on GPU) passed 14/24 turns and 3/8 scenarios. Warm model turns took 0.59–2.31 s. The original nine-case suite passed despite a preview copying the whole input into the description.
+- Baseline backend suite passed 89 tests with the existing Starlette/httpx deprecation warning. Ruff lint and formatting passed for the evaluation runner.
+- An early one-call prototype passed 9/24 turns and 1/8 scenarios on the same model. A typed revision failed both capture scenarios attempted before the run stopped. In headless Chrome, “Paid for the cab yesterday” returned a read-filter clarification. The typed revision passed 94 backend tests and failed the implicit-note regression. Ruff and frontend checks passed. The prototype is preserved separately for follow-up.
+
 ## Manual batch expenses
 
 - Added manual entry of multiple expenses from the Expenses page, with per-row validation and a single transactional save.

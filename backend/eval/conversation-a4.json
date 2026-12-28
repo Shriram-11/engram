@@ -1,0 +1,24 @@
+{
+  "version": "A.4",
+  "clock": "2026-12-18",
+  "cases": [
+    {
+      "name": "choose ambiguous edit and retain amount patch",
+      "seed": true,
+      "turns": [
+        {"text": "Change the amount of the expense named bus to 25 INR", "expect": {"status": "clarification", "tool": "edit", "candidates.length": 3}, "count": 3, "ledger": {"1": 1000, "2": 1000, "3": 1000}},
+        {"text": "#1", "expect": {"status": "confirmation", "tool": "edit", "before.id": 1, "after.amount": {"decimal": "25"}}, "count": 3, "ledger": {"1": 1000, "2": 1000, "3": 1000}},
+        {"action": "confirm", "expect": {"status": "completed", "tool": "edit", "data.id": 1, "data.amount_minor": 2500}, "count": 3, "ledger": {"1": 2500, "2": 1000, "3": 1000}}
+      ]
+    },
+    {
+      "name": "choose ambiguous deletion",
+      "seed": true,
+      "turns": [
+        {"text": "Delete the expense named bus", "expect": {"status": "clarification", "tool": "delete", "candidates.length": 3}, "count": 3, "ledger": {"1": 1000, "2": 1000, "3": 1000}},
+        {"text": "#2", "expect": {"status": "confirmation", "tool": "delete", "before.id": 2}, "count": 3, "ledger": {"1": 1000, "2": 1000, "3": 1000}},
+        {"action": "confirm", "expect": {"status": "completed", "tool": "delete", "data.deleted_id": 2}, "count": 2, "ledger": {"1": 1000, "3": 1000}}
+      ]
+    }
+  ]
+}
