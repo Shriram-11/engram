@@ -7,12 +7,13 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
-from typing import Any
+from typing import Any, Literal
 
 from engram.domain_model.dtos.capture import Extraction, ProposedExpense
 from engram.domain_model.dtos.conversation import (
     CompareArgs,
     CreateArgs,
+    ExpensePatch,
     Filters,
     MutationArgs,
     Route,
@@ -93,6 +94,13 @@ def _ground_read_dates(text: str, filters: dict, today: date) -> bool:
 
 
 @dataclass
+class PendingSelection:
+    operation: Literal["edit", "delete"]
+    candidates: dict[int, ExpenseOutput]
+    patch: ExpensePatch | None = None
+
+
+@dataclass
 class ConversationState:
     expires: float
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
@@ -104,6 +112,7 @@ class ConversationState:
     read_filters: dict[str, str] | None = None
     read_text: str | None = None
     read_operation: str | None = None
+    selection: PendingSelection | None = None
 
 
 class ConversationService:
@@ -190,22 +199,39 @@ class ConversationService:
     async def _mutation(self, args: TargetArgs, operation: str) -> dict:
         if operation == "delete" and getattr(args, "patch", None) is not None:
             raise ToolDispatchError("Delete does not accept changes")
+        changes: dict[str, Any] = {}
+        if operation == "edit":
+            if not isinstance(args, MutationArgs) or args.patch is None:
+                raise ToolDispatchError("Provide at least one change")
+            changes = args.patch.model_dump(exclude_none=True)
+            if not changes:
+                raise ToolDispatchError("Provide at least one change")
+            try:
+                ExpenseInput.model_validate(
+                    {
+                        "name": "placeholder",
+                        "amount": "1",
+                        "category": "other",
+                        "expense_date": self.clock(),
+                        **changes,
+                    }
+                )
+            except ValueError as error:
+                raise ToolDispatchError("Invalid expense change") from error
         targets = await self._target(args)
         if len(targets) != 1:
             return {
                 "status": "clarification",
-                "message": "Provide a unique expense ID.",
-                "candidates": [item.model_dump(mode="json") for item in targets],
+                "message": (
+                    f"Reply with a displayed expense ID, for example #{targets[0].id}."
+                    if targets
+                    else "No matching expense found. Please identify the expense."
+                ),
+                "candidates": [item.model_dump(mode="json") for item in targets[:100]],
             }
         before = targets[0]
         replacement = None
         if operation == "edit":
-            if (
-                not isinstance(args, MutationArgs)
-                or args.patch is None
-                or not args.patch.model_dump(exclude_none=True)
-            ):
-                raise ToolDispatchError("Provide at least one change")
             values = {
                 "name": before.name,
                 "amount": str(before.amount_minor // 100)
@@ -216,11 +242,12 @@ class ConversationService:
                 "description": before.description,
                 "expense_date": before.expense_date,
             }
-            values.update(args.patch.model_dump(exclude_none=True))
+            values.update(changes)
             try:
                 replacement = ExpenseInput.model_validate(values)
             except ValueError as error:
                 raise ToolDispatchError("Invalid expense change") from error
+            replacement.amount = f"{Decimal(replacement.amount):.2f}"
         token = self._token(operation, (before, replacement))
         return {
             "status": "confirmation",
@@ -262,6 +289,7 @@ class ConversationService:
             state.draft = None
             state.expected = None
             state.source = ""
+            state.selection = None
         if cancel:
             return {"status": "cancelled"}
         _, operation, payload = entry
@@ -427,7 +455,64 @@ class ConversationService:
             return self._preview_draft(state)
         return None
 
+    def _retire_mutation(self, state: ConversationState) -> None:
+        if state.token:
+            self.pending.pop(state.token, None)
+        state.token = None
+        state.tool = None
+        state.selection = None
+        state.draft = None
+        state.expected = None
+        state.source = ""
+
+    async def _select_candidate(
+        self, identifier: int, state: ConversationState
+    ) -> dict:
+        selection = state.selection
+        if selection is None:
+            return {
+                "status": "clarification",
+                "message": "Request a new edit or delete preview first.",
+            }
+        if identifier not in selection.candidates:
+            return {
+                "status": "clarification",
+                "message": "Choose an expense ID from the current candidates.",
+            }
+        arguments: dict[str, Any] = {"identifier": identifier}
+        if selection.patch is not None:
+            arguments["patch"] = selection.patch.model_dump(
+                mode="json", exclude_none=True
+            )
+        result = await self.registry.dispatch(selection.operation, arguments)
+        if result["status"] != "confirmation":
+            state.selection = None
+            return {
+                "status": "clarification",
+                "tool": selection.operation,
+                "message": "That expense is no longer available. Request a new preview.",
+            }
+        if result["before"] != selection.candidates[identifier].model_dump(mode="json"):
+            self.pending.pop(result["token"], None)
+            state.selection = None
+            return {
+                "status": "clarification",
+                "tool": selection.operation,
+                "message": "That expense changed. Request a new preview.",
+            }
+        state.selection = None
+        return {"tool": selection.operation, "arguments": arguments, **result}
+
     async def _converse(self, text: str, state: ConversationState) -> dict:
+        identifier = re.fullmatch(r"\s*#(\d+)\s*", text)
+        if identifier:
+            digits = identifier.group(1).lstrip("0")
+            if len(digits) > 19:
+                return {
+                    "status": "clarification",
+                    "message": "Choose an expense ID from the current candidates.",
+                }
+            return await self._select_candidate(int(digits or "0"), state)
         reply = self._draft_reply(text, state)
         if reply is not None:
             return reply
@@ -483,6 +568,8 @@ class ConversationService:
                 "tool": route.operation,
                 "message": route.clarification or "Please clarify your request.",
             }
+        if route.operation in {"create", "edit", "delete"}:
+            self._retire_mutation(state)
         arguments = {}
         if route.operation != "create" and not direct_read:
             schemas = {
@@ -497,7 +584,7 @@ class ConversationService:
                 "list": "Extract only explicitly requested filters. Omit unspecified dates, category, currency and name.",
                 "total": "Extract only explicitly requested filters. Omit unspecified dates, category, currency and name.",
                 "compare": "Extract first_month and second_month as YYYY-MM. Example November 2026 and December 2026 => 2026-11 and 2026-12.",
-                "edit": "Extract the explicit expense identifier or filters.name, and patch containing only requested changes. Amount must be a decimal string.",
+                "edit": 'Extract the expense name or ID and only requested changes. Amount is the exact number as a decimal string. Do not include the word expense in the name. Example: change the taxi expense amount to 90 INR -> {"filters":{"name":"taxi"},"patch":{"amount":"90"}}.',
                 "delete": "Extract the explicit expense identifier or filters.name. Never invent an identifier.",
             }
             arguments_model = await self.model.generate(
@@ -688,6 +775,23 @@ class ConversationService:
             return self._preview_draft(state)
         result = await self.registry.dispatch(route.operation, arguments)
         if route.operation in {"edit", "delete"}:
+            if (
+                result["status"] == "clarification"
+                and len(result.get("candidates", [])) > 1
+            ):
+                parsed = (
+                    MutationArgs.model_validate(arguments)
+                    if route.operation == "edit"
+                    else TargetArgs.model_validate(arguments)
+                )
+                state.selection = PendingSelection(
+                    operation=route.operation,
+                    candidates={
+                        item["id"]: ExpenseOutput.model_validate(item)
+                        for item in result["candidates"]
+                    },
+                    patch=parsed.patch if isinstance(parsed, MutationArgs) else None,
+                )
             return {"tool": route.operation, "arguments": arguments, **result}
         if route.operation in {"list", "total"}:
             state.read_filters = dict(arguments)

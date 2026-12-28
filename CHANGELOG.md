@@ -1,5 +1,11 @@
 # Changelog
 
+## A.4 · Expense chat candidate selection
+
+- An ambiguous edit or deletion now accepts a displayed `#ID` as a follow-up in the same chat. The existing confirmation flow shows the selected row and applies the original change. A changed or missing candidate requires a fresh request.
+- Passed 124 backend tests, Ruff, Svelte check and the frontend build. In headless Chrome, a duplicate-name edit and deletion changed only the rows selected and confirmed. List, total, comparison and the A.3 capture flow also passed.
+- The fixed-clock A.4 evaluation passed 6/6 turns on `qwen2.5:3b` Q4_K_M (digest `357c53fb659c`, 2.2 GB loaded on GPU). The model-led turns took 1.16–1.56 s and short ID replies took at most 0.02 s.
+
 ## A.3 · Expense chat follow-ups
 
 - Expense chat now captures shorthand such as “450 for cab yesterday,” keeps a draft across clarifications, and replaces the confirmation when the amount changes. Notes come from a separate note in the request. Short read refinements retain the previous date and currency filters.

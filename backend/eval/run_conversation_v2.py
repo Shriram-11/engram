@@ -130,6 +130,12 @@ async def evaluate_case(
             count = len(after)
             if count != turn["count"]:
                 failures.append(f"ledger count: {count} != {turn['count']}")
+            if "ledger" in turn:
+                actual_ledger = {str(row["id"]): row["amount_minor"] for row in after}
+                if actual_ledger != turn["ledger"]:
+                    failures.append(
+                        f"ledger amounts: {actual_ledger!r} != {turn['ledger']!r}"
+                    )
             results.append(
                 {
                     "turn": turn.get("text", turn.get("action")),
@@ -142,8 +148,9 @@ async def evaluate_case(
     return {"case": case["name"], "turns": results}
 
 
-async def main() -> None:
-    dataset = json.loads((Path(__file__).parent / "conversation-v2.json").read_text())
+async def main(dataset_path: Path | None = None, label: str = "") -> None:
+    dataset_path = dataset_path or Path(__file__).parent / "conversation-v2.json"
+    dataset = json.loads(dataset_path.read_text(encoding="utf-8"))
     clock = date.fromisoformat(dataset["clock"])
     model = OllamaClient()
     results = []
@@ -158,7 +165,7 @@ async def main() -> None:
     passed = sum(not turn["failures"] for turn in turns)
     cases = sum(all(not turn["failures"] for turn in r["turns"]) for r in results)
     print(
-        f"Model: {model.model}; turns: {passed}/{len(turns)}; cases: {cases}/{len(results)}"
+        f"Model: {model.model}; {label}turns: {passed}/{len(turns)}; cases: {cases}/{len(results)}"
     )
 
 
