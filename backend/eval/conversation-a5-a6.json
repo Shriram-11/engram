@@ -1,0 +1,142 @@
+{
+  "version": "A.5/A.6",
+  "clock": "2026-12-18",
+  "cases": [
+    {
+      "name": "note number leaves fare missing until a priced follow-up",
+      "turns": [
+        {
+          "text": "Paid for the cab yesterday. Note: picked up at gate 4",
+          "expect": {
+            "status": "clarification",
+            "tool": "create",
+            "message": {"contains_any": ["how much", "amount", "fare", "price"]}
+          },
+          "absent": ["token", "active_confirmation"],
+          "count": 0,
+          "ledger": {}
+        },
+        {
+          "text": "It was 450 INR",
+          "expect": {
+            "status": "confirmation",
+            "tool": "create",
+            "arguments.records.length": 1,
+            "arguments.records.0.name": {"casefold": "cab"},
+            "arguments.records.0.amount": {"decimal": "450"},
+            "arguments.records.0.currency": "INR",
+            "arguments.records.0.description": "picked up at gate 4",
+            "arguments.records.0.expense_date": "2026-12-17"
+          },
+          "count": 0,
+          "ledger": {}
+        },
+        {
+          "action": "confirm",
+          "expect": {
+            "status": "completed",
+            "tool": "create",
+            "data.length": 1,
+            "data.0.name": {"casefold": "cab"},
+            "data.0.amount_minor": 45000,
+            "data.0.description": "picked up at gate 4",
+            "data.0.expense_date": "2026-12-16T18:30:00.000000Z"
+          },
+          "count": 1,
+          "ledger": {"1": 45000}
+        }
+      ]
+    },
+    {
+      "name": "marked price in a purchase with a quantity",
+      "turns": [
+        {
+          "text": "Spent 130 INR on 2 notebooks today",
+          "expect": {
+            "status": "confirmation",
+            "tool": "create",
+            "arguments.records.length": 1,
+            "arguments.records.0.name": {"contains": "notebooks"},
+            "arguments.records.0.amount": {"decimal": "130"},
+            "arguments.records.0.currency": "INR",
+            "arguments.records.0.description": "",
+            "arguments.records.0.expense_date": "2026-12-18"
+          },
+          "count": 0,
+          "ledger": {}
+        },
+        {
+          "action": "confirm",
+          "expect": {
+            "status": "completed",
+            "tool": "create",
+            "data.length": 1,
+            "data.0.amount_minor": 13000,
+            "data.0.description": ""
+          },
+          "count": 1,
+          "ledger": {"1": 13000}
+        }
+      ]
+    },
+    {
+      "name": "A.2 groceries and bus batch previews and confirms both purchases",
+      "turns": [
+        {
+          "text": "Spent 300 INR on groceries and 80 INR on bus today",
+          "expect": {
+            "status": "confirmation",
+            "tool": "create",
+            "arguments.records.length": 2,
+            "arguments.records.0.name": {"casefold": "groceries"},
+            "arguments.records.0.amount": {"decimal": "300"},
+            "arguments.records.0.currency": "INR",
+            "arguments.records.0.description": "",
+            "arguments.records.0.expense_date": "2026-12-18",
+            "arguments.records.1.name": {"casefold": "bus"},
+            "arguments.records.1.amount": {"decimal": "80"},
+            "arguments.records.1.currency": "INR",
+            "arguments.records.1.description": "",
+            "arguments.records.1.expense_date": "2026-12-18"
+          },
+          "count": 0,
+          "ledger": {}
+        },
+        {
+          "action": "confirm",
+          "expect": {
+            "status": "completed",
+            "tool": "create",
+            "data.length": 2,
+            "data.0.name": {"casefold": "groceries"},
+            "data.0.amount_minor": 30000,
+            "data.0.description": "",
+            "data.0.expense_date": "2026-12-17T18:30:00.000000Z",
+            "data.1.name": {"casefold": "bus"},
+            "data.1.amount_minor": 8000,
+            "data.1.description": "",
+            "data.1.expense_date": "2026-12-17T18:30:00.000000Z"
+          },
+          "count": 2,
+          "ledger": {"1": 30000, "2": 8000}
+        }
+      ]
+    },
+    {
+      "name": "an unpriced batch item blocks confirmation of both items",
+      "turns": [
+        {
+          "text": "Spent 300 INR on groceries and paid for the bus today",
+          "expect": {
+            "status": "clarification",
+            "tool": "create",
+            "message": {"contains_any": ["how much", "amount", "fare", "price"]}
+          },
+          "absent": ["token", "active_confirmation"],
+          "count": 0,
+          "ledger": {}
+        }
+      ]
+    }
+  ]
+}

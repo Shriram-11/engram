@@ -23,7 +23,7 @@ from engram.domain_model.dtos.expense import ExpenseInput, ExpenseOutput
 from engram.domain_model.errors import ConfirmationError, ToolDispatchError
 from engram.domain_model.expense_values import LOCAL, Category
 from engram.services.capture import CaptureService
-from engram.services.capture_grounding import ground_amount, split_note
+from engram.services.capture_grounding import batch_parts, ground_amount, split_note
 from engram.services.expenses import ExpenseService
 from engram.services.natural_dates import DAY_PATTERN, HINT, MATCH, parse_day
 from engram.services.ollama import OllamaClient
@@ -703,10 +703,13 @@ class ConversationService:
                 state.token = None
             state.draft = None
             state.expected = None
-            if len(extracted.records) != 1:
+            single_name = (
+                extracted.records[0].name if len(extracted.records) == 1 else None
+            )
+            if len(extracted.records) != 1 or len(batch_parts(text, single_name)) > 1:
                 for record in extracted.records:
                     record.description = None
-                preview = self.capture.validate_extraction(expense_text, extracted)
+                preview = self.capture.validate_extraction(text, extracted)
                 if preview.status != "ready":
                     return {
                         "status": "clarification",

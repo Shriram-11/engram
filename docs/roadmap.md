@@ -63,9 +63,16 @@ Improve expense chat with the current router and local model. Carry a draft and 
 | A.3 | Continue a conversation · verified | With the current router, capture a straightforward expense with a blank note unless the user supplies one. Answer a clarification, correct a preview, and refine a previous query. Verify that chats stay separate and only the current confirmed preview can write. |
 | A.4 | Extend conversation handling across expense operations · verified | Continue ambiguous edits and deletes with a short reply selecting a displayed expense ID, then confirm the exact row. Recheck list, total, comparison, create, edit and delete, and verify the complete flow in the browser. |
 | A.5 | Shared single-expense validation · verified | Check the proposed price against user text in capture previews and chat. Preserve an explicit note and accept a short amount correction without reusing an old token. |
-| A.6 | Batch integrity | Check each item and price against its own part of the request. Clarify incomplete or mismatched batches before confirmation and save complete batches atomically. |
+| A.6 | Batch integrity · verified | Check each item and price against its own part of the request. Clarify incomplete or mismatched batches before confirmation and save complete batches atomically. |
 
 **A.5 evidence.** Five of 14 deterministic tests passed on `6b0c024`. All 14 passed after sharing price and note validation. The old direct preview could accept an invented fare, an invoice number from a note, or a date component. It now asks for clarification and returns no records in those cases. A draft keeps the latest amount reply separately so a correction replaces the original price while retaining the date and note. These are application checks, separate from the raw A.2 scores.
+
+**A.5 and A.6 verification on 2026-12-29.** Across both milestones, the same 48 new tests passed 17/48 on `6b0c024` and 48/48 after the changes. All 175 backend tests passed. Supplying deliberately incorrect extractions exposed failures that a live model did not reliably produce. The eight new live turns already passed on the old version and still passed after validation changed.
+
+- Each proposed batch item must match the corresponding source text in order. This caught an omitted bus fare, swapped prices, duplicated rows and currency or date conflicts. The correct groceries and bus preview left the disposable ledger empty until confirmation, then saved 30,000 and 8,000 minor units together. Replaced and replayed tokens failed.
+- A recognized batch with an ambiguous note, unsupported split or missing item asks for clarification without retaining a partial draft. The parser handles common English separators and conservatively checks title words. Reordered items and paraphrased titles may need restating. Manual entry and the structured save API retain their existing validation.
+- On the unchanged two-step router, `qwen2.5:3b` (Q4_K_M, `357c53fb659c`, temperature 0, context 4,096, 2.16 GB GPU allocation) passed capture v1 7/7, conversation v1 9/9, v2 24/24 turns, A.3 20/20, A.4 6/6 and [A.5/A.6](../backend/eval/conversation-a5-a6.json) 8/8. The four new model-led turns took 1.48–2.12 seconds. The remaining replies and confirmations took at most 0.02 seconds.
+- The direct A.2 rerun with the archived prompt and discriminated schema stayed at 5/16 exact for Qwen and 3/16 for Llama, both 0/5 capture. It stops before application validation. A.2 remains deferred.
 
 A.1, A.3 and A.4 are complete. Keep `qwen2.5:3b` as the default for the current router. It passed 24/24 v2 turns, 20/20 A.3 turns and 6/6 A.4 turns using separate routing and extraction calls. A.4 verifies that a short candidate-selection reply resolves only an ID shown in the current chat and produces a new confirmation before any write.
 
@@ -117,7 +124,7 @@ Category and price counts are diagnostics only. Five captures contain six expect
 - Llama changed both lunch categories from `Food` to `dining`. It still omitted the bus and invented ₹100 for the partial cab.
 - Qwen preserved the original date phrase on one of six expected records and Llama on none, unchanged across runs. A useful next experiment would vary only the instruction to copy the original date expression. Keep checking for invented prices and missing rows independently.
 
-Keep the gate at **at least 15/16 exact, 5/5 exact capture and zero invented amounts or IDs**. Before enabling any new path, verify each batch price against its own source text and test that malformed or ambiguous actions reach no handler.
+Keep the gate at **at least 15/16 exact, 5/5 exact capture and zero invented amounts or IDs**. Any new path must reuse the A.5/A.6 validation and prove that malformed or ambiguous actions reach no handler.
 
 **Expected raw decisions**
 

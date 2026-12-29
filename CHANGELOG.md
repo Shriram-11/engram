@@ -1,5 +1,11 @@
 # Changelog
 
+## A.6 · Batch integrity
+
+- Capture and chat check each proposed purchase against its own part of the request. Missing items, conflicting prices, swapped dates or currencies and ambiguous batch notes prompt clarification. A failed batch leaves no partial draft to confirm.
+- A clear currency in the request survives an omitted model currency. A bare dollar sign needs an explicit USD marker in the same item. Numbers in multiline notes and quantities such as “paid for 2 coffees” cannot supply a missing price.
+- All 175 backend tests passed. The 48 new A.5/A.6 checks improved from 17 to 48 passing on the same inputs. Qwen passed all six [application regression suites](docs/roadmap.md#expense-conversation-reliability--before-41), including 8/8 new turns. Raw A.2 scores stayed unchanged.
+
 ## A.5 · Shared expense validation
 
 - Direct capture and chat now verify a single proposed price against the user's text and keep only explicit notes. A missing, ambiguous or mismatched price requires clarification. Short replies can complete or correct a pending draft without losing the original date or note.

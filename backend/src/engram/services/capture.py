@@ -1,4 +1,3 @@
-import re
 from collections.abc import Callable
 from datetime import date, datetime
 from typing import Protocol
@@ -8,7 +7,13 @@ from pydantic import ValidationError
 from engram.domain_model.dtos.capture import CapturePreview, Extraction
 from engram.domain_model.dtos.expense import ExpenseInput
 from engram.domain_model.expense_values import LOCAL, Category
-from engram.services.capture_grounding import ground_amount, split_note
+from engram.services.capture_grounding import (
+    batch_parts,
+    ground_amount,
+    ground_batch,
+    ground_currency,
+    split_note,
+)
 from engram.services.natural_dates import HINT, MATCH, parse_day
 
 
@@ -53,19 +58,16 @@ class CaptureService:
                 clarification=extracted.clarification or "Please describe an expense.",
             )
         expense_text, note = split_note(text)
-        if "$" in expense_text and not re.search(r"\bUSD\b", expense_text, re.I):
+        single_name = extracted.records[0].name if len(extracted.records) == 1 else None
+        parts = batch_parts(text, single_name)
+        batch = len(parts) > 1 or len(extracted.records) > 1
+        today = self.clock()
+        grounded = ground_batch(parts, extracted.records, today) if batch else None
+        if batch and (note is not None or grounded is None):
             return CapturePreview(
                 status="clarification",
-                clarification="Please specify the currency for $.",
+                clarification="Please clarify each expense, its amount and any note.",
             )
-        currency_mentioned = bool(
-            re.search(
-                r"\b(?:INR|USD|EUR|GBP|rupees?|dollars?|euros?|pounds?)\b|[\u20b9\u20ac\u00a3$]",
-                expense_text,
-                re.I,
-            )
-        )
-        today = self.clock()
         matches = list(MATCH.finditer(expense_text))
         try:
             source_days = [parse_day(match.group(), today) for match in matches]
@@ -88,20 +90,21 @@ class CaptureService:
         records = []
         defaults = []
         for index, row in enumerate(extracted.records, 1):
-            amount = (
-                ground_amount(
+            if grounded:
+                amount = grounded[index - 1][0]
+            else:
+                amount = ground_amount(
                     amount_source if amount_source is not None else text, row.amount
                 )
-                if len(extracted.records) == 1
-                else row.amount
-            )
             if not row.name or not amount or not row.category:
                 return CapturePreview(
                     status="clarification",
                     clarification=f"Please clarify the name, amount and category for expense {index}.",
                 )
             try:
-                if row.date_expression:
+                if grounded and grounded[index - 1][1] is not None:
+                    day = grounded[index - 1][1]
+                elif row.date_expression:
                     day = parse_day(row.date_expression, today)
                     if source_days and day not in source_days:
                         raise ValueError("Date does not match request")
@@ -135,7 +138,14 @@ class CaptureService:
                     status="clarification",
                     clarification=f"Please clarify the currency for expense {index}.",
                 )
-            currency = row.currency if currency_mentioned else None
+            currency = grounded[index - 1][2] if grounded else None
+            if not grounded:
+                currency_ok, currency = ground_currency(expense_text, row.currency)
+                if not currency_ok:
+                    return CapturePreview(
+                        status="clarification",
+                        clarification=f"Please clarify the currency for expense {index}.",
+                    )
             if currency is None:
                 defaults.append(f"Expense {index}: currency defaults to INR")
             try:
@@ -145,9 +155,7 @@ class CaptureService:
                         amount=amount,
                         category=row.category,
                         currency=currency or "INR",
-                        description=(note or "")
-                        if len(extracted.records) == 1
-                        else (row.description or ""),
+                        description=(note or "") if len(extracted.records) == 1 else "",
                         expense_date=day,
                     )
                 )
