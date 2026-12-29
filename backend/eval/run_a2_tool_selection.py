@@ -28,6 +28,10 @@ SOURCE_HASHES = {
 MODELS = ("qwen2.5:3b", "taozhiyuai/llama-3-8b-lexi-uncensored:q5_k_m")
 TODAY = date(2026, 12, 18)
 OLLAMA = "http://localhost:11434"
+MISSING_AMOUNT_PROMPT = (
+    "For a new purchase with no stated price, keep the supplied details in a create "
+    "record, set amount to null and ask how much it cost in clarification."
+)
 
 # A tuple permits explicitly equivalent names. Amounts compare as exact decimals.
 # Missing and null fields are equivalent; no additional non-null fields are allowed.
@@ -521,7 +525,12 @@ def score(
     return True, route_ok, fields_ok, inventions, failures
 
 
-async def run(service_type: type, candidate: type | None = None) -> int:
+async def run(
+    service_type: type,
+    candidate: type | None = None,
+    prompt: str = "archived",
+    show_raw: bool = False,
+) -> int:
     async with httpx.AsyncClient(timeout=120.0) as client:
         try:
             tags = await client.get(f"{OLLAMA}/api/tags")
@@ -557,6 +566,8 @@ async def run(service_type: type, candidate: type | None = None) -> int:
             for number, case in enumerate(CASES, 1):
                 spy = await prompt_for(service_type, case)
                 assert spy.schema is not None
+                if prompt == "missing-amount":
+                    spy.messages[0]["content"] += " " + MISSING_AMOUNT_PROMPT
                 schema = candidate or spy.schema
                 start = time.perf_counter()
                 raw = ""
@@ -613,6 +624,7 @@ async def run(service_type: type, candidate: type | None = None) -> int:
                 if failures:
                     for failure in failures:
                         print(f"    {failure}", flush=True)
+                if failures or show_raw:
                     print(f"    RAW: {raw!r}", flush=True)
             print(
                 f"  TOTAL schema={totals['schema']}/{len(CASES)} tool={totals['tool']}/{len(CASES)} fields={totals['fields']}/{len(CASES)} exact={totals['exact']}/{len(CASES)} time={elapsed_total:.2f}s",
@@ -647,7 +659,13 @@ def main() -> int:
     parser.add_argument(
         "--schema", choices=("archived", "discriminated"), default="archived"
     )
+    parser.add_argument(
+        "--prompt", choices=("archived", "missing-amount"), default="archived"
+    )
+    parser.add_argument("--show-raw", action="store_true")
     options = parser.parse_args()
+    if options.prompt == "missing-amount" and options.schema != "discriminated":
+        parser.error("--prompt missing-amount requires --schema discriminated")
     source = options.source.resolve()
     for relative, expected in SOURCE_HASHES.items():
         path = source / relative
@@ -670,7 +688,10 @@ def main() -> int:
     if candidate is not None:
         check_candidate(candidate)
     print(f"Schema: {options.schema}", flush=True)
-    return asyncio.run(run(module.ConversationService, candidate))
+    print(f"Prompt: {options.prompt}", flush=True)
+    return asyncio.run(
+        run(module.ConversationService, candidate, options.prompt, options.show_raw)
+    )
 
 
 if __name__ == "__main__":

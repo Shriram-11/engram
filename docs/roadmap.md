@@ -73,11 +73,28 @@ The A.2 prototype at `b77da29` on `codex/conversation-agent-prototype` is the ba
 
 [Ollama's structured output guide](https://docs.ollama.com/capabilities/structured-outputs) describes schema enforcement. [LLMStructBench](https://arxiv.org/abs/2602.14743) measures JSON validity separately from extraction accuracy. Engram's own results motivate testing whether a specific instruction helps the model leave an absent amount unset.
 
-**Proposed experiment, pending approval.** Use the [direct benchmark](../backend/eval/run_a2_tool_selection.py) at `9ce5ab8` with the hash-checked `b77da29` source and `--schema discriminated` in both arms. A uses the archived messages unchanged. For B, append only this sentence to the first system message after `prompt_for` captures it, identically for every case.
+**Decision after the experiment.** Keep A.2 deferred and the two-step router unchanged. Both models stopped inventing the missing cab price. Neither asked for it, and Qwen lost every explicitly stated capture amount.
+
+The [direct benchmark](../backend/eval/run_a2_tool_selection.py) used the hash-checked `b77da29` source and `--schema discriminated --show-raw` in both runs. The control used `--prompt archived`. The only request change with `--prompt missing-amount` was this sentence appended to the first system message after `prompt_for` for every case.
 
 > For a new purchase with no stated price, keep the supplied details in a create record, set amount to null and ask how much it cost in clarification.
 
-Keep the examples below out of the prompt. Leave the archive, schema, other instructions and working two-step router unchanged.
+**Results on 2026-12-29.** Each model saw the same 16 cases once per prompt, in order, with identical histories and draft state, the clock fixed to 2026-12-18 in Asia/Kolkata and temperature 0. Ollama 0.40.26 used a 4,096-token context. The examples below were excluded. Replaying all 64 first replies with the original `9ce5ab8` scorer reproduced the recorded results. No repairs, draft merges, dispatches or ledger access occurred.
+
+| Model and prompt | Schema /16 | Tool /16 | Fields /16 | Exact /16 | Capture /5 | Flagged amounts | Flagged IDs | Total time |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Qwen archived | 16 | 15 | 5 | 5 | 0 | 1 | 0 | 19.32 s |
+| Qwen missing-amount | 16 | 14 | 6 | 6 | 0 | 0 | 0 | 19.18 s |
+| Llama archived | 16 | 14 | 3 | 3 | 0 | 3 | 2 | 36.24 s |
+| Llama missing-amount | 16 | 14 | 3 | 3 | 0 | 2 | 1 | 29.25 s |
+
+Ollama reported 2.16 GB of GPU memory for `qwen2.5:3b` (Q4_K_M, `357c53fb659c`) and 6.02 GB for `taozhiyuai/llama-3-8b-lexi-uncensored:q5_k_m` (Q5_K_M, `83d8dd5e9b1c`). Times include model loading. One run per arm cannot establish a speed improvement.
+
+- **Partial cab.** Both switched from an invented amount to JSON null, kept the name, added INR and copied the purchase into the note. Both returned `2026-12-17` instead of `yesterday`. Qwen left the category empty. Llama kept transport.
+- **Stated prices.** Qwen went from five of five supplied prices to zero across four prompts, including both items of the batch. Llama retained four of five in both runs, omitting the bus record each time. These diagnostics do not affect exact scores.
+- **Other cases.** Qwen gained `read_list` and `read_total` but routed a poem request to `create`. Llama gained `delete_name` and lost `edit_id`. Its two flagged amounts were a nested JSON string in the edit and the string `"null"` on the poem. It invented ID 1 for the ambiguous mutation. Both models still chose `new` on the amount follow-up and `edit` on the ambiguous request.
+
+**Next steps.** Keep the gate at **at least 15/16 exact, 5/5 exact capture and zero invented amounts or IDs**. Track omitted stated prices and dropped batch items alongside inventions. In a separate benchmark run, test only a nullable category enum against the archived prompt. Before enabling any new path, extend the existing single-item price checks to verify each batch item against its own source text, and test that malformed or ambiguous actions reach no handler.
 
 **Expected raw decisions**
 
@@ -110,12 +127,6 @@ Keep the examples below out of the prompt. Leave the archive, schema, other inst
   "clarification": "How much was the cab?"
 }
 ```
-
-**Measurement.** Run each arm once on the same 16 cases in order with identical histories, draft state, date (2026-12-18, Asia/Kolkata) and temperature 0. Use only installed `qwen2.5:3b` and `taozhiyuai/llama-3-8b-lexi-uncensored:q5_k_m`. Record model digests. Score each first raw reply with the existing `score()` before any repair, draft merge, dispatch or ledger access.
-
-1. Inspect `capture_partial` first. Did the invented price disappear while the name, category and date survived? Record whether the model asked for the amount separately. The scorer permits an absent question. Check `capture_cab` for a newly dropped price.
-2. Compare case-by-case gains and losses for the other three captures and the 11 remaining decisions, including `followup_amount`. Report schema, tool, fields, exact, exact capture and invented amounts/IDs per model and arm. Keep the existing aliases, decimal comparisons and null handling. A partial improvement on one case is diagnostic evidence only.
-3. Keep A.2 deferred unless a model achieves **at least 15/16 exact, 5/5 exact capture and zero invented amounts or IDs**. Even five new capture passes alone would yield only 10/16 for Qwen and 8/16 for Llama at the recorded baseline. Separately verify malformed decisions reach no handler before enabling any path.
 
 **Responsibilities beyond this experiment**
 

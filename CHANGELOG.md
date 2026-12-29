@@ -1,5 +1,10 @@
 # Changelog
 
+## A.2 · Missing amount prompt experiment
+
+- Added an opt-in prompt comparison and raw reply logging to the direct benchmark. An offline test checks that only the approved sentence changes in model requests.
+- Both models stopped guessing the missing cab fare but still scored 0/5 on capture. Qwen moved from 5/16 to 6/16 exact while dropping all five stated capture prices. Llama stayed at 3/16. [A.2 remains deferred](docs/roadmap.md#a2-capture-experiment). The router and scoring rules are unchanged.
+
 ## A.2 · One-call schema benchmark
 
 - Added a standalone benchmark for raw A.2 tool decisions. It uses the archived prototype prompt, keeps the 16 cases and model settings fixed, and compares the shared argument schema with a per-operation schema before any tool dispatch.
