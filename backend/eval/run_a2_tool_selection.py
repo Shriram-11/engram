@@ -349,6 +349,18 @@ def check_candidate(schema: type) -> None:
         raise RuntimeError("Candidate schema accepted an invalid branch")
 
 
+def wire_schema(schema: type, mode: str) -> dict[str, Any]:
+    result = schema.model_json_schema()
+    if mode == "category-enum":
+        branches = result["$defs"]["DraftExpense"]["properties"]["category"]["anyOf"]
+        string_branch = next(
+            branch for branch in branches if branch == {"type": "string"}
+        )
+        string_branch.clear()
+        string_branch["$ref"] = "#/$defs/Category"
+    return result
+
+
 def union_rejected(response: httpx.Response) -> bool:
     if response.status_code < 400:
         return False
@@ -530,6 +542,7 @@ async def run(
     candidate: type | None = None,
     prompt: str = "archived",
     show_raw: bool = False,
+    schema_mode: str = "archived",
 ) -> int:
     async with httpx.AsyncClient(timeout=120.0) as client:
         try:
@@ -578,7 +591,7 @@ async def run(
                             "model": model,
                             "messages": spy.messages,
                             "stream": False,
-                            "format": schema.model_json_schema(),
+                            "format": wire_schema(schema, schema_mode),
                             "options": {"temperature": 0},
                         },
                     )
@@ -657,7 +670,9 @@ def main() -> int:
         "--source", type=Path, required=True, help="Extracted A.2 backend/src directory"
     )
     parser.add_argument(
-        "--schema", choices=("archived", "discriminated"), default="archived"
+        "--schema",
+        choices=("archived", "discriminated", "category-enum"),
+        default="archived",
     )
     parser.add_argument(
         "--prompt", choices=("archived", "missing-amount"), default="archived"
@@ -684,13 +699,19 @@ def main() -> int:
         raise RuntimeError("The imported service is not from the requested source")
     if not callable(getattr(module.ConversationService, "_converse_locked", None)):
         raise RuntimeError("The source lacks the expected A.2 conversation interface")
-    candidate = discriminated_schema() if options.schema == "discriminated" else None
+    candidate = discriminated_schema() if options.schema != "archived" else None
     if candidate is not None:
         check_candidate(candidate)
     print(f"Schema: {options.schema}", flush=True)
     print(f"Prompt: {options.prompt}", flush=True)
     return asyncio.run(
-        run(module.ConversationService, candidate, options.prompt, options.show_raw)
+        run(
+            module.ConversationService,
+            candidate,
+            options.prompt,
+            options.show_raw,
+            options.schema,
+        )
     )
 
 

@@ -1,6 +1,7 @@
 import asyncio
 import importlib
 import json
+from copy import deepcopy
 from pathlib import Path
 from typing import Any
 
@@ -8,10 +9,22 @@ import httpx
 import pytest
 from pydantic import BaseModel
 
+from engram.domain_model.expense_values import Category
+
 
 class FakeDecision(BaseModel):
     operation: str
     clarification: str | None = None
+
+
+class DraftExpense(BaseModel):
+    category: str | None = None
+    name: str | None = None
+
+
+class CategoryDecision(FakeDecision):
+    records: list[DraftExpense]
+    category: Category | None = None
 
 
 class FakeConversationService:
@@ -91,3 +104,28 @@ def test_a2_prompt_arms_send_only_the_requested_change(
         }
         expected_messages[0]["content"] += sentence
         assert treatment == {**baseline, "messages": expected_messages}
+
+
+def test_a2_category_enum_changes_only_the_wire_category(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "eval"))
+    benchmark = importlib.import_module("run_a2_tool_selection")
+    original_schema = CategoryDecision.model_json_schema()
+    assert benchmark.wire_schema(CategoryDecision, "discriminated") == original_schema
+    expected_schema = deepcopy(original_schema)
+    category = expected_schema["$defs"]["DraftExpense"]["properties"]["category"]
+    assert category["anyOf"] == [{"type": "string"}, {"type": "null"}]
+    category["anyOf"][0] = {"$ref": "#/$defs/Category"}
+    assert expected_schema["$defs"]["Category"]["enum"] == [
+        item.value for item in Category
+    ]
+    assert benchmark.wire_schema(CategoryDecision, "category-enum") == expected_schema
+    assert CategoryDecision.model_json_schema() == original_schema
+    assert CategoryDecision.model_validate({"operation": "create", "records": [{}]})
+    assert CategoryDecision.model_validate(
+        {"operation": "create", "records": [{"category": None}]}
+    )
+    assert CategoryDecision.model_validate(
+        {"operation": "create", "records": [{"category": "unrestricted"}]}
+    )

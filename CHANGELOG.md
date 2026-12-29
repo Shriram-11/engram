@@ -1,5 +1,10 @@
 # Changelog
 
+## A.2 · Nullable category experiment
+
+- Added `--schema category-enum` to the direct benchmark with the archived prompt. Correct categories rose from 0/6 to 2/6 for Qwen and 3/6 to 5/6 for Llama. Exact scores stayed at 5/16 and 3/16 respectively, with both at 0/5 capture.
+- [A.2 remains deferred](docs/roadmap.md#a2-nullable-category-experiment). Neither the working router nor the scorer changed.
+
 ## A.2 · Missing amount prompt experiment
 
 - Added an opt-in prompt comparison and raw reply logging to the direct benchmark. An offline test checks that only the approved sentence changes in model requests.

@@ -94,7 +94,26 @@ Ollama reported 2.16 GB of GPU memory for `qwen2.5:3b` (Q4_K_M, `357c53fb659c`) 
 - **Stated prices.** Qwen went from five of five supplied prices to zero across four prompts, including both items of the batch. Llama retained four of five in both runs, omitting the bus record each time. These diagnostics do not affect exact scores.
 - **Other cases.** Qwen gained `read_list` and `read_total` but routed a poem request to `create`. Llama gained `delete_name` and lost `edit_id`. Its two flagged amounts were a nested JSON string in the edit and the string `"null"` on the poem. It invented ID 1 for the ambiguous mutation. Both models still chose `new` on the amount follow-up and `edit` on the ambiguous request.
 
-**Next steps.** Keep the gate at **at least 15/16 exact, 5/5 exact capture and zero invented amounts or IDs**. Track omitted stated prices and dropped batch items alongside inventions. In a separate benchmark run, test only a nullable category enum against the archived prompt. Before enabling any new path, extend the existing single-item price checks to verify each batch item against its own source text, and test that malformed or ambiguous actions reach no handler.
+#### A.2 nullable category experiment
+
+**2026-12-29 · A.2 remains deferred.** Restricting draft categories to Engram's 12 labels eliminated unsupported category names in the capture cases. Neither model gained or lost an exact pass. Both still invented a missing fare.
+
+With `--prompt archived --show-raw`, compare `--schema discriminated` against `--schema category-enum`. Only the non-null branch of `DraftExpense.category` in the schema sent to Ollama changed, from a string to a reference to the existing `Category` enum. Omission and null remained allowed. The two runs used the same 16 cases, archived messages, models, digests, clock, temperature and GPU allocations as above. Replaying all 64 raw replies through the original `9ce5ab8` discriminated validator and scorer reproduced each result.
+
+| Model | Correct categories /6 | Stated prices kept /5 | Schema /16 | Tool /16 | Fields /16 | Exact /16 | Capture /5 | Invented amounts / IDs | Time including load |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Qwen control | 0 | 5 | 16 | 15 | 5 | 5 | 0 | 1 / 0 | 16.17 s |
+| Qwen enum | 2 | 5 | 16 | 15 | 5 | 5 | 0 | 1 / 0 | 18.68 s |
+| Llama control | 3 | 4 | 16 | 14 | 3 | 3 | 0 | 3 / 2 | 31.07 s |
+| Llama enum | 5 | 4 | 16 | 14 | 3 | 3 | 0 | 3 / 2 | 31.21 s |
+
+Category and price counts are diagnostics only. Five captures contain six expected records, including two in the batch. Category matches use the existing case-insensitive comparison and aliases. A missing record contributes no match.
+
+- Qwen correctly categorized the partial cab and the bus. It assigned `shopping` to groceries, left three categories null and invented ₹50 for the partial cab.
+- Llama changed both lunch categories from `Food` to `dining`. It still omitted the bus and invented ₹100 for the partial cab.
+- Qwen preserved the original date phrase on one of six expected records and Llama on none, unchanged across runs. A useful next experiment would vary only the instruction to copy the original date expression. Keep checking for invented prices and missing rows independently.
+
+Keep the gate at **at least 15/16 exact, 5/5 exact capture and zero invented amounts or IDs**. Before enabling any new path, verify each batch price against its own source text and test that malformed or ambiguous actions reach no handler.
 
 **Expected raw decisions**
 
