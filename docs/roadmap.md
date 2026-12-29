@@ -67,7 +67,65 @@ A.1, A.3 and A.4 are complete. Keep `qwen2.5:3b` as the default for the current 
 
 The A.2 prototype at `b77da29` on `codex/conversation-agent-prototype` is the baseline for the 16-case raw-decision benchmark. The per-operation schema moved capture fields into `records` in all five capture cases for both models. Exact scores rose from 4/16 to 5/16 with Qwen 2.5 3B and from 2/16 to 3/16 with Llama 3 8B Lexi. Both scored 0/5 on exact capture. A model upgrade is unnecessary for the current router, and the larger model did not improve this A.2 benchmark.
 
-When revisiting A.2, start with capture and validate the amount against the supplied text. Keep missing amounts unset, ask for the missing detail, and accept a description only when the user supplies a note. Resolve dates from the original expression and validate categories against Engram's supported values. Use the active draft to distinguish a correction from a new expense. Before expanding to the remaining tools, verify that read filters retain their requested scope and ambiguous mutations ask for clarification.
+#### A.2 capture experiment
+
+**Diagnosis.** Tool accuracy held at 15/16 for Qwen and 14/16 for Llama across both schemas. The discriminated schema fixed the placement of `records` (0/5 → 5/5 for each model), yet every capture still had at least one error. On “Paid for the cab yesterday” Qwen supplied 50 and Llama 100. The archived prompt already prohibits guessing and `DraftExpense.amount` accepts null. A plausible decimal string still satisfies that type. The prompt leaves the model to decide whether to keep a partial record or switch to `clarify`.
+
+[Ollama's structured output guide](https://docs.ollama.com/capabilities/structured-outputs) describes schema enforcement. [LLMStructBench](https://arxiv.org/abs/2602.14743) measures JSON validity separately from extraction accuracy. Engram's own results motivate testing whether a specific instruction helps the model leave an absent amount unset.
+
+**Proposed experiment, pending approval.** Use the [direct benchmark](../backend/eval/run_a2_tool_selection.py) at `9ce5ab8` with the hash-checked `b77da29` source and `--schema discriminated` in both arms. A uses the archived messages unchanged. For B, append only this sentence to the first system message after `prompt_for` captures it, identically for every case.
+
+> For a new purchase with no stated price, keep the supplied details in a create record, set amount to null and ask how much it cost in clarification.
+
+Keep the examples below out of the prompt. Leave the archive, schema, other instructions and working two-step router unchanged.
+
+**Expected raw decisions**
+
+`450 for cab yesterday` supplies a price without specifying a currency.
+
+```json
+{
+  "operation": "create",
+  "arguments": {
+    "draft_action": "new",
+    "records": [
+      {"name": "cab", "amount": "450", "category": "transport", "currency": null, "description": null, "date_expression": "yesterday"}
+    ]
+  },
+  "clarification": null
+}
+```
+
+`Paid for the cab yesterday` starts a draft that can accept an amount on the next turn.
+
+```json
+{
+  "operation": "create",
+  "arguments": {
+    "draft_action": "new",
+    "records": [
+      {"name": "cab", "amount": null, "category": "transport", "currency": null, "description": null, "date_expression": "yesterday"}
+    ]
+  },
+  "clarification": "How much was the cab?"
+}
+```
+
+**Measurement.** Run each arm once on the same 16 cases in order with identical histories, draft state, date (2026-12-18, Asia/Kolkata) and temperature 0. Use only installed `qwen2.5:3b` and `taozhiyuai/llama-3-8b-lexi-uncensored:q5_k_m`. Record model digests. Score each first raw reply with the existing `score()` before any repair, draft merge, dispatch or ledger access.
+
+1. Inspect `capture_partial` first. Did the invented price disappear while the name, category and date survived? Record whether the model asked for the amount separately. The scorer permits an absent question. Check `capture_cab` for a newly dropped price.
+2. Compare case-by-case gains and losses for the other three captures and the 11 remaining decisions, including `followup_amount`. Report schema, tool, fields, exact, exact capture and invented amounts/IDs per model and arm. Keep the existing aliases, decimal comparisons and null handling. A partial improvement on one case is diagnostic evidence only.
+3. Keep A.2 deferred unless a model achieves **at least 15/16 exact, 5/5 exact capture and zero invented amounts or IDs**. Even five new capture passes alone would yield only 10/16 for Qwen and 8/16 for Llama at the recorded baseline. Separately verify malformed decisions reach no handler before enabling any path.
+
+**Responsibilities beyond this experiment**
+
+| Failure | Prompt or schema | Deterministic checks before acting |
+|---|---|---|
+| Missing or invented price | Preserve the partial purchase. Use a nullable decimal string. | Match amounts to price evidence for each item, excluding dates and IDs. Keep unsupported amounts unset and ask. |
+| Extra notes, currency or category | Copy only an explicit note. Leave unstated currency null. Constrain category and currency to nullable Engram enums in a separate test. | Check the note against the user's note text and validate allowed values. Apply defaults only during preview. |
+| Changed date or broader read | Copy the original capture phrase. For a single-day read return equal bounds. | Resolve source dates with the application clock. Preserve filters on refinements and clarify uncertain scope. |
+| Draft replaced by a short reply | Use `update` for an answer to the pending amount question. | Bind the reply to the current chat's waiting draft. Preserve prior fields and clarify conflicts before replacing anything. |
+| Ambiguous mutation or invented ID | Choose `clarify` for competing actions. Supply only explicit targets. | Block ambiguous actions. Check IDs against the request or displayed candidates, require a unique match and confirm the exact change before writing. |
 
 Local reference: `../local-agent/app/chat.py` demonstrates assembling recent messages for the model. Engram also needs structured draft and tool state for ledger operations.
 
