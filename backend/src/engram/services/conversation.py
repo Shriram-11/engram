@@ -6,7 +6,7 @@ from calendar import month_name, monthrange
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date, datetime
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 from typing import Any, Literal
 
 from engram.domain_model.dtos.capture import Extraction, ProposedExpense
@@ -23,6 +23,7 @@ from engram.domain_model.dtos.expense import ExpenseInput, ExpenseOutput
 from engram.domain_model.errors import ConfirmationError, ToolDispatchError
 from engram.domain_model.expense_values import LOCAL, Category
 from engram.services.capture import CaptureService
+from engram.services.capture_grounding import ground_amount, split_note
 from engram.services.expenses import ExpenseService
 from engram.services.natural_dates import DAY_PATTERN, HINT, MATCH, parse_day
 from engram.services.ollama import OllamaClient
@@ -106,6 +107,7 @@ class ConversationState:
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     draft: ProposedExpense | None = None
     source: str = ""
+    amount_source: str = ""
     expected: str | None = None
     token: str | None = None
     tool: str | None = None
@@ -289,6 +291,7 @@ class ConversationService:
             state.draft = None
             state.expected = None
             state.source = ""
+            state.amount_source = ""
             state.selection = None
         if cancel:
             return {"status": "cancelled"}
@@ -354,6 +357,7 @@ class ConversationService:
                     state.draft = None
                     state.expected = None
                     state.source = ""
+                    state.amount_source = ""
             result["conversation_id"] = conversation_id
             if state.token and result.get("token") != state.token:
                 if (
@@ -386,8 +390,13 @@ class ConversationService:
         state.expected = None
         if not state.draft.category:
             state.draft.category = Category.other.value
+        source = state.source
+        if state.draft.description:
+            source += "\nNote: " + state.draft.description
         preview = self.capture.validate_extraction(
-            state.source, Extraction(records=[state.draft], clarification=None)
+            source,
+            Extraction(records=[state.draft], clarification=None),
+            amount_source=state.amount_source,
         )
         if preview.status != "ready":
             if preview.clarification and "date" in preview.clarification.lower():
@@ -423,6 +432,7 @@ class ConversationService:
                 self.pending.pop(state.token, None)
                 state.token = None
             state.draft.amount = amount.group(1).replace(",", "")
+            state.amount_source = text
             if "₹" in text or re.search(r"\b(?:INR|rupees?)\b", text, re.I):
                 state.draft.currency = "INR"
             if state.draft.currency == "INR" and "INR" not in state.source:
@@ -464,6 +474,7 @@ class ConversationService:
         state.draft = None
         state.expected = None
         state.source = ""
+        state.amount_source = ""
 
     async def _select_candidate(
         self, identifier: int, state: ConversationState
@@ -686,13 +697,7 @@ class ConversationService:
                     value = getattr(record, field_name)
                     if value and value.strip().casefold() == "null":
                         setattr(record, field_name, None)
-            note = re.search(
-                r"(?:\b(?:note|memo|description)\s*[:=-]\s*|"
-                r"[.!?\n]\s*(?:note|memo|description)\s+)(.+)$",
-                text,
-                re.I,
-            )
-            expense_text = text[: note.start()].rstrip(" ,;") if note else text
+            expense_text, note = split_note(text)
             if state.token:
                 self.pending.pop(state.token, None)
                 state.token = None
@@ -727,51 +732,11 @@ class ConversationService:
                 for word in re.findall(r"[\w]+", row.name)
             ):
                 row.name = None
-            row.description = note.group(1).strip() if note else None
-            number_pattern = r"(?<![\w.+-])\d+(?:,\d{3})*(?:\.\d+)?(?!\w|\.\d)"
-            undated = MATCH.sub("", expense_text)
-            numbers = re.findall(number_pattern, undated)
-            marked = re.findall(
-                r"(?<![+\-])(?:[\u20b9$\u20ac\u00a3]|\b(?:INR|USD|EUR|GBP)\s*)\s*("
-                + number_pattern
-                + r")|("
-                + number_pattern
-                + r")\s*(?:INR|USD|EUR|GBP|rupees?)\b",
-                undated,
-                re.I,
-            )
-            amount = row.amount
-            alternatives = len(numbers) > 1 and re.search(
-                r"\b(?:either|or)\b", undated, re.I
-            )
-            if len(marked) == 1 and not alternatives:
-                amount = next(value for value in marked[0] if value)
-                numbers = [amount]
-            try:
-                amount_matches = bool(
-                    amount
-                    and len(numbers) == 1
-                    and Decimal(amount.replace(",", ""))
-                    == Decimal(numbers[0].replace(",", ""))
-                )
-            except InvalidOperation:
-                amount_matches = False
-            if amount_matches and amount:
-                row.amount = amount.replace(",", "")
-            else:
-                row.amount = None
-            if len(numbers) > 1:
-                expense_text = (
-                    re.sub(
-                        number_pattern,
-                        "",
-                        MATCH.sub(lambda m: " " * len(m.group()), expense_text),
-                    )
-                    + " "
-                    + " ".join(m.group() for m in MATCH.finditer(expense_text))
-                )
+            row.description = note
+            row.amount = ground_amount(expense_text, row.amount)
             state.draft = row
             state.source = expense_text
+            state.amount_source = expense_text
             return self._preview_draft(state)
         result = await self.registry.dispatch(route.operation, arguments)
         if route.operation in {"edit", "delete"}:

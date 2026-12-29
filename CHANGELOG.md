@@ -1,5 +1,10 @@
 # Changelog
 
+## A.5 · Shared expense validation
+
+- Direct capture and chat now verify a single proposed price against the user's text and keep only explicit notes. A missing, ambiguous or mismatched price requires clarification. Short replies can complete or correct a pending draft without losing the original date or note.
+- All 141 backend tests passed. Nine of the 14 new checks exposed failures in the previous version. The two-step routing and A.2 scorer are unchanged.
+
 ## A.2 · Nullable category experiment
 
 - Added `--schema category-enum` to the direct benchmark with the archived prompt. Correct categories rose from 0/6 to 2/6 for Qwen and 3/6 to 5/6 for Llama. Exact scores stayed at 5/16 and 3/16 respectively, with both at 0/5 capture.

@@ -1,4 +1,5 @@
 from datetime import date
+from decimal import Decimal
 
 import pytest
 
@@ -32,7 +33,7 @@ def row(**changes):
 async def test_preview_defaults_and_fixed_clock():
     result = await CaptureService(
         Fake([row(), row(name="bus", category="transport")]), lambda: date(2026, 12, 18)
-    ).preview("expenses yesterday")
+    ).preview("250 for groceries and 250 for bus yesterday")
     assert result.status == "ready"
     assert len(result.records) == 2
     assert result.records[0].expense_date == date(2026, 12, 17)
@@ -59,7 +60,7 @@ async def test_preview_clarifies_incomplete_or_ambiguous():
     ]:
         result = await CaptureService(
             Fake([row(), proposed]), lambda: date(2026, 12, 18)
-        ).preview("expenses XYZ")
+        ).preview("250 for groceries and 250 for groceries yesterday")
         assert result.status == "clarification"
         assert not result.records
 
@@ -168,23 +169,30 @@ async def test_ollama_malformed_and_unavailable(monkeypatch):
 
 @pytest.mark.anyio
 async def test_english_dates_and_ambiguous_dates():
-    for text, expression, expected in [
+    for text, expression, amount, expected in [
         (
             "100 rupees on 15th december 2026 for medicine",
             "15th december 2026",
+            "100",
             "2026-12-15",
         ),
-        ("12.50 USD for lunch December 15, 2026", "December 15, 2026", "2026-12-15"),
-        ("100 rupees on 15th December", "15th December", "2026-12-15"),
-        ("100 rupees on December 15", "December 15", "2026-12-15"),
-        ("100 rupees on 15/12", None, "2026-12-15"),
-        ("1000 rupees for groceries", "today", "2026-12-18"),
-        ("100 rupees on 15 Dec 2026", None, "2026-12-15"),
-        ("100 rupees on 15/12/2026", None, "2026-12-15"),
-        ("100 rupees on 15th of December 2026", None, "2026-12-15"),
+        (
+            "12.50 USD for lunch December 15, 2026",
+            "December 15, 2026",
+            "12.50",
+            "2026-12-15",
+        ),
+        ("100 rupees on 15th December", "15th December", "100", "2026-12-15"),
+        ("100 rupees on December 15", "December 15", "100", "2026-12-15"),
+        ("100 rupees on 15/12", None, "100", "2026-12-15"),
+        ("1000 rupees for groceries", "today", "1000", "2026-12-18"),
+        ("100 rupees on 15 Dec 2026", None, "100", "2026-12-15"),
+        ("100 rupees on 15/12/2026", None, "100", "2026-12-15"),
+        ("100 rupees on 15th of December 2026", None, "100", "2026-12-15"),
     ]:
         result = await CaptureService(
-            Fake([row(date_expression=expression)]), lambda: date(2026, 12, 18)
+            Fake([row(amount=amount, date_expression=expression)]),
+            lambda: date(2026, 12, 18),
         ).preview(text)
         assert result.status == "ready", (text, result)
         assert result.records[0].expense_date.isoformat() == expected
@@ -197,7 +205,8 @@ async def test_english_dates_and_ambiguous_dates():
         ("100 on 2027-01-01", "2027-01-01"),
     ]:
         result = await CaptureService(
-            Fake([row(date_expression=expression)]), lambda: date(2026, 12, 18)
+            Fake([row(amount="100", date_expression=expression)]),
+            lambda: date(2026, 12, 18),
         ).preview(text)
         assert result.status == "clarification"
 
@@ -207,6 +216,61 @@ async def test_batch_undated_record_requires_clarification():
     result = await CaptureService(
         Fake([row(date_expression=None), row(name="bus", date_expression=None)]),
         lambda: date(2026, 12, 18),
-    ).preview("groceries and bus on 15 December 2026")
+    ).preview("250 for groceries and 250 for bus on 15 December 2026")
     assert result.status == "clarification"
     assert result.records == []
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("text", "amount", "ready"),
+    [
+        ("Paid for cab yesterday", "50", False),
+        ("Paid 100 for cab yesterday", "50", False),
+        ("Paid for cab on 15 December 2026", "15", False),
+        ("Paid for cab #42 yesterday", "42", False),
+        ("Paid for cab yesterday. Note: invoice 42", "42", False),
+        ("Paid 2 coffees for INR 250 today", "2", False),
+        ("Paid 2 coffees for INR 250 today", "250", True),
+        ("Paid 100 or 200 for cab today", "100", False),
+        ("Paid INR 1,250.50 for cab today", "1250.50", True),
+        ("Paid 12.50 for cab today", "12.5", True),
+        ("Paid 100 for cab today", None, False),
+    ],
+)
+async def test_capture_requires_a_grounded_price(
+    text: str, amount: str | None, ready: bool
+) -> None:
+    extraction = Extraction(
+        records=[row(amount=amount, date_expression=None)], clarification=None
+    )
+    service = CaptureService(Fake(extraction.records), lambda: date(2026, 12, 18))
+    validated = service.validate_extraction(text, extraction)
+    preview = await service.preview(text)
+    assert preview == validated
+    assert preview.status == ("ready" if ready else "clarification")
+    if ready:
+        assert amount is not None
+        assert Decimal(preview.records[0].amount) == Decimal(amount.replace(",", ""))
+    else:
+        assert preview.records == []
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("text", "description", "expected"),
+    [
+        ("Paid 100 for cab today", "cab today", ""),
+        ("Paid 100 for cab today. Note: client meeting", "cab today", "client meeting"),
+    ],
+)
+async def test_capture_description_requires_an_explicit_note(
+    text: str, description: str, expected: str
+) -> None:
+    service = CaptureService(
+        Fake([row(amount="100", description=description, date_expression=None)]),
+        lambda: date(2026, 12, 18),
+    )
+    preview = await service.preview(text)
+    assert preview.status == "ready"
+    assert preview.records[0].description == expected

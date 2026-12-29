@@ -2,7 +2,8 @@ from datetime import date
 
 import pytest
 
-from engram.domain_model.dtos.conversation import CreateArgs
+from engram.domain_model.dtos.capture import Extraction, ProposedExpense
+from engram.domain_model.dtos.conversation import CreateArgs, Route
 from engram.domain_model.errors import ConfirmationError, ToolDispatchError
 from engram.services.capture import CaptureService
 from engram.services.conversation import ConversationService
@@ -11,6 +12,60 @@ from engram.services.ollama import OllamaClient
 from engram.services.tools import ToolRegistry
 from engram.storage.database import Database
 from engram.storage.sqlite import migrate
+
+
+@pytest.mark.anyio
+async def test_capture_followup_and_correction_use_only_explicit_prices(
+    tmp_path,
+) -> None:
+    class FakeModel:
+        async def generate(self, prompt: str, schema: type) -> Route | Extraction:
+            if schema is Route:
+                return Route(operation="create")
+            assert schema is Extraction
+            return Extraction(
+                records=[
+                    ProposedExpense(
+                        name="cab",
+                        amount="50",
+                        currency=None,
+                        category="transport",
+                        description="cab yesterday",
+                        date_expression="yesterday",
+                    )
+                ],
+                clarification=None,
+            )
+
+    path = tmp_path / "db"
+    migrate(path)
+    db = Database(path)
+    expenses = ExpenseService(db)
+    model = FakeModel()
+    service = ConversationService(
+        expenses, CaptureService(model), model, lambda: date(2026, 12, 18)
+    )
+    first = await service.converse("Paid for cab yesterday. Note: client meeting")
+    assert first["status"] == "clarification"
+    assert "much" in first["message"].lower()
+    assert (await expenses.history()).expenses == []
+    conversation_id = first["conversation_id"]
+    preview = await service.converse("INR 450", conversation_id)
+    assert preview["status"] == "confirmation"
+    assert preview["arguments"]["records"][0]["amount"] == "450"
+    assert preview["arguments"]["records"][0]["description"] == "client meeting"
+    assert (await expenses.history()).expenses == []
+    corrected = await service.converse("Actually, INR 475", conversation_id)
+    assert corrected["status"] == "confirmation"
+    assert corrected["arguments"]["records"][0]["amount"] == "475"
+    assert corrected["arguments"]["records"][0]["description"] == "client meeting"
+    assert (await expenses.history()).expenses == []
+    with pytest.raises(ConfirmationError):
+        await service.confirm(preview["token"])
+    saved = await service.confirm(corrected["token"])
+    assert saved["data"][0]["amount_minor"] == 47500
+    assert len((await expenses.history()).expenses) == 1
+    await db.close()
 
 
 @pytest.fixture

@@ -8,6 +8,7 @@ from pydantic import ValidationError
 from engram.domain_model.dtos.capture import CapturePreview, Extraction
 from engram.domain_model.dtos.expense import ExpenseInput
 from engram.domain_model.expense_values import LOCAL, Category
+from engram.services.capture_grounding import ground_amount, split_note
 from engram.services.natural_dates import HINT, MATCH, parse_day
 
 
@@ -43,13 +44,16 @@ class CaptureService:
         )
         return await self.generator.generate(prompt, Extraction)
 
-    def validate_extraction(self, text: str, extracted: Extraction) -> CapturePreview:
+    def validate_extraction(
+        self, text: str, extracted: Extraction, *, amount_source: str | None = None
+    ) -> CapturePreview:
         if extracted.clarification or not extracted.records:
             return CapturePreview(
                 status="clarification",
                 clarification=extracted.clarification or "Please describe an expense.",
             )
-        if "$" in text and not re.search(r"\bUSD\b", text, re.I):
+        expense_text, note = split_note(text)
+        if "$" in expense_text and not re.search(r"\bUSD\b", expense_text, re.I):
             return CapturePreview(
                 status="clarification",
                 clarification="Please specify the currency for $.",
@@ -57,12 +61,12 @@ class CaptureService:
         currency_mentioned = bool(
             re.search(
                 r"\b(?:INR|USD|EUR|GBP|rupees?|dollars?|euros?|pounds?)\b|[\u20b9\u20ac\u00a3$]",
-                text,
+                expense_text,
                 re.I,
             )
         )
         today = self.clock()
-        matches = list(MATCH.finditer(text))
+        matches = list(MATCH.finditer(expense_text))
         try:
             source_days = [parse_day(match.group(), today) for match in matches]
         except (ValueError, OverflowError):
@@ -75,7 +79,7 @@ class CaptureService:
                 status="clarification",
                 clarification="Please specify one date for this expense.",
             )
-        remaining = MATCH.sub("", text)
+        remaining = MATCH.sub("", expense_text)
         if HINT.search(remaining):
             return CapturePreview(
                 status="clarification",
@@ -84,7 +88,14 @@ class CaptureService:
         records = []
         defaults = []
         for index, row in enumerate(extracted.records, 1):
-            if not row.name or not row.amount or not row.category:
+            amount = (
+                ground_amount(
+                    amount_source if amount_source is not None else text, row.amount
+                )
+                if len(extracted.records) == 1
+                else row.amount
+            )
+            if not row.name or not amount or not row.category:
                 return CapturePreview(
                     status="clarification",
                     clarification=f"Please clarify the name, amount and category for expense {index}.",
@@ -131,10 +142,12 @@ class CaptureService:
                 records.append(
                     ExpenseInput(
                         name=row.name,
-                        amount=row.amount,
+                        amount=amount,
                         category=row.category,
                         currency=currency or "INR",
-                        description=row.description or "",
+                        description=(note or "")
+                        if len(extracted.records) == 1
+                        else (row.description or ""),
                         expense_date=day,
                     )
                 )

@@ -100,6 +100,7 @@ Strictly **what is where** and **what was learned**. Read this before grepping o
 
 - `services/ollama.py`: lazy structured Ollama requests; URL and model come from `ENGRAM_OLLAMA_URL` and `ENGRAM_OLLAMA_MODEL`.
 - `services/capture.py`, `domain_model/dtos/capture.py`, `controllers/capture.py`: extraction, preview DTOs, and `/api/capture/preview` / `/api/capture/save`. Preview never writes; save validates all records before one transaction.
+- `services/capture_grounding.py` checks decimal prices against user text for both capture and chat. Dates, explicit notes and `#ID` references are excluded. A chat draft keeps the latest price reply in `amount_source` independently of the original expense text.
 - `backend/eval/capture-v1.json` and `backend/eval/run_capture.py`: synthetic fixed-date evaluation.
 - Missing currency defaults to INR and missing date to today in Asia/Kolkata. Both are displayed. The shared `services/natural_dates.py` parser resolves English dates, ISO dates, unambiguous slash dates, today and yesterday. An omitted year defaults to the current year, and future, unsupported or ambiguous dates require clarification.
 
